@@ -118,6 +118,7 @@ paths:
   /chats/{chatId}/notification-settings: { $ref: './paths/chats.yaml#/~1chats~1{chatId}~1notification-settings' }
   /chats/{chatId}/archive: { $ref: './paths/chats.yaml#/~1chats~1{chatId}~1archive' }
   /chats/{chatId}/read: { $ref: './paths/chats.yaml#/~1chats~1{chatId}~1read' }
+  /chats/{chatId}/history/clear: { $ref: './paths/chats.yaml#/~1chats~1{chatId}~1history~1clear' }
   /chats/{chatId}/messages/delete:
     { $ref: './paths/chats.yaml#/~1chats~1{chatId}~1messages~1delete' }
   /chats/{chatId}/shared: { $ref: './paths/chats.yaml#/~1chats~1{chatId}~1shared' }

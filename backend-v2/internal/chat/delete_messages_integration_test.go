@@ -12,6 +12,44 @@ import (
 	"craneapp/backend-v2/internal/platform/db/dbtest"
 )
 
+func TestClearPrivateHistory(t *testing.T) {
+	const me = "66666666-6666-4666-8666-666666666666"
+	const peer = "77777777-7777-4777-8777-777777777777"
+	const outside = "88888888-8888-4888-8888-888888888888"
+	db := dbtest.Postgres(t)
+	ctx := t.Context()
+	dbtest.User(t, db, me, "clear_me")
+	dbtest.User(t, db, peer, "clear_peer")
+	dbtest.User(t, db, outside, "clear_outside")
+	s := NewService(db, nil, nil)
+	id, _, err := s.CreatePrivate(ctx, peer, me)
+	require.NoError(t, err)
+	send := func(from string) string {
+		rows, err := s.SendMessages(ctx, from, id, []OutgoingMessage{{Content: "текст", Type: "text"}})
+		require.NoError(t, err)
+		return rows[0].ID
+	}
+	send(me)
+	boundary := send(peer)
+	newer := send(peer)
+	require.ErrorIs(t, s.ClearPrivateHistory(ctx, outside, id, boundary, false), ErrForbidden)
+	require.ErrorIs(t, s.ClearPrivateHistory(ctx, me, id, "", false), ErrInvalidInput)
+	for range 2 {
+		require.NoError(t, s.ClearPrivateHistory(ctx, me, id, boundary, false))
+	}
+	mine, err := s.ListMessages(ctx, me, id, 50, 0)
+	require.NoError(t, err)
+	require.Len(t, mine, 1)
+	require.NoError(t, s.SetFlag(ctx, me, id, "archive", true))
+	require.NoError(t, s.ClearPrivateHistory(ctx, me, id, newer, true))
+	mine, err = s.ListMessages(ctx, me, id, 50, 0)
+	require.NoError(t, err)
+	require.Empty(t, mine)
+	theirs, err := s.ListMessages(ctx, peer, id, 50, 0)
+	require.NoError(t, err)
+	require.Len(t, theirs, 3)
+}
+
 // Удаление у себя и у всех на настоящей схеме (#840).
 func TestDeleteMessagesOnRealSchema(t *testing.T) {
 	const (

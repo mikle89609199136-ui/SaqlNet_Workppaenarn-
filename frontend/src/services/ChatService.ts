@@ -147,6 +147,17 @@ export class ChatService {
     return response.data.chat;
   }
 
+  async clearPrivateHistory(
+    chatId: string,
+    throughMessageId: string | undefined,
+    removeFromList: boolean
+  ) {
+    await this.apiClient.post(API_ENDPOINTS.CHAT_CLEAR_HISTORY(chatId), {
+      throughMessageId,
+      removeFromList,
+    });
+  }
+
   async deleteChat<T>(chatId: string): Promise<T> {
     const response = await this.apiClient.delete<T>(API_ENDPOINTS.CHAT_BY_ID(chatId));
     return response.data;

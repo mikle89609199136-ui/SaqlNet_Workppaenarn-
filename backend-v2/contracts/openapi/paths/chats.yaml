@@ -646,6 +646,29 @@ x-secure: &secure [{ sessionCookie: [] }]
       '400': { description: validation_failed, content: { application/json: { schema: { $ref: '../components/responses.yaml#/Error' } } } }
       '403': { description: Not a member, content: { application/json: { schema: { $ref: '../components/responses.yaml#/Error' } } } }
       '404': { description: 'chat_not_found or message_not_found', content: { application/json: { schema: { $ref: '../components/responses.yaml#/Error' } } } }
+/chats/{chatId}/history/clear:
+  post:
+    tags: [Chats]
+    summary: Hide private chat history for the caller through the selected message
+    description: Also resets pin and archive on removal. Omitting throughMessageId is allowed only for removal and hides no messages. The peer is unaffected.
+    operationId: clearPrivateHistory
+    security: *secure
+    parameters: [*chatId]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [removeFromList]
+            properties:
+              throughMessageId: { type: string, format: uuid }
+              removeFromList: { type: boolean }
+    responses:
+      '200': { description: History cleared, content: { application/json: { schema: { $ref: '../components/schemas.yaml#/Success' } } } }
+      '400': { description: Invalid boundary }
+      '403': { description: Not a private chat member }
+      '404': { description: Boundary not in this chat }
 /chats/{chatId}/messages/delete:
   post:
     {

@@ -13,6 +13,67 @@ import (
 // сколько отправляется пачкой (#809) и сколько можно выбрать.
 const MaxDeleteBatch = 100
 
+// ClearPrivateHistory hides messages for the requesting member only. The
+// boundary comes from the preview shown when confirmation was requested.
+// Later messages must survive, even when the request is retried.
+func (s *Service) ClearPrivateHistory(ctx context.Context, userID, chatID, through string, remove bool) error {
+	if validate.Var(chatID, "required,uuid") != nil || (through == "" && !remove) ||
+		(through != "" && validate.Var(through, "uuid") != nil) {
+		return ErrInvalidInput
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var member bool
+	err = tx.QueryRowContext(ctx, `
+		SELECT TRUE FROM chats.members m JOIN chats.chats c ON c.id = m.chat_id
+		WHERE m.user_id = $1 AND m.chat_id = $2 AND c.type = 'private'
+		FOR SHARE OF m, c`, userID, chatID).Scan(&member)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrForbidden
+	}
+	if err != nil {
+		return err
+	}
+	if through != "" {
+		var found bool
+		err = tx.QueryRowContext(ctx, `
+			WITH boundary AS (
+				SELECT created_at FROM messages.messages WHERE id = $3 AND chat_id = $2
+			), hidden AS (
+				INSERT INTO messages.hidden_messages (user_id, message_id)
+				SELECT $1, m.id FROM messages.messages m, boundary b
+				WHERE m.chat_id = $2 AND m.deleted_at IS NULL AND m.created_at <= b.created_at
+				ON CONFLICT DO NOTHING
+			)
+			SELECT EXISTS (SELECT 1 FROM boundary)`, userID, chatID, through).Scan(&found)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return ErrNotFound
+		}
+	}
+	if remove {
+		_, err = tx.ExecContext(ctx, `
+			UPDATE chats.user_chat_settings SET is_pinned = FALSE, pinned_at = NULL,
+				is_archived = FALSE, archived_at = NULL WHERE user_id = $1 AND chat_id = $2`, userID, chatID)
+		if err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if s.ws != nil {
+		payload, _ := json.Marshal(map[string]string{"type": "chat_updated", "chatId": chatID})
+		s.ws.BroadcastToUsers([]string{userID}, payload)
+	}
+	return nil
+}
+
 // DeleteMessages удаляет выбранные сообщения одного чата (#840): у всех или
 // только у себя. Всё или ничего: одно недоступное сообщение — и не
 // удаляется ни одно.
