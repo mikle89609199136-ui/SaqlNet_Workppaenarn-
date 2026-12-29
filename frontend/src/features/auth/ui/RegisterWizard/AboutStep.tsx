@@ -1,3 +1,4 @@
+import { ReadyImage } from '@/shared/ui/ReadyImage';
 import type { ChangeEvent, RefObject } from 'react';
 import type { UseFormRegister } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -25,7 +26,7 @@ export function AboutStep({ avatar, avatarInputRef, errorOf, onAvatarChange, reg
           type="button"
         >
           {avatar ? (
-            <img alt="" className="h-full w-full object-cover" src={avatar} />
+            <ReadyImage alt="" className="h-full w-full object-cover" src={avatar} />
           ) : (
             <Icon className="mx-auto size-7 stroke-[1.8px] text-ink-3" name="camera" />
           )}

@@ -1,3 +1,4 @@
+import { ReadyImage } from '../ReadyImage';
 import { useState } from 'react';
 import type { TIconTypes } from '@/types';
 import { cn } from '@/shared/lib';
@@ -118,12 +119,12 @@ export const Avatar = ({
         className={cn(
           'inline-flex items-center justify-center overflow-hidden rounded-pill font-semibold text-on-brand',
           box,
-          !showImage && tone
+          tone
         )}
       >
         {showImage ? (
           // Лениво: в длинном списке чатов качаются только видимые аватарки.
-          <img
+          <ReadyImage
             alt=""
             className="size-full object-cover"
             decoding="async"

@@ -1,3 +1,4 @@
+import { ReadyImage } from '@/shared/ui/ReadyImage';
 import { Icon } from '@/shared/ui/Icon';
 import { useChatUiStore } from '@/entities/chat';
 import type { IMediaItem, IMessageDto, TMediaMessageType } from '../../model/types';
@@ -155,7 +156,7 @@ export const MessageReplyPreview = memo(
 
         {/* Медиа-превью слева */}
         {isImage && mediaUrl && (
-          <img
+          <ReadyImage
             alt=""
             className="size-9 rounded-control object-cover shrink-0 bg-black/10"
             src={mediaUrl}

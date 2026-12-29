@@ -1,3 +1,4 @@
+import { ReadyImage } from '@/shared/ui/ReadyImage';
 import { ChatThreadHeader, ConnectionBanner, SafetyCodeNotice } from '@/widgets/chat-header';
 import { MessagesList } from '@/widgets/chat-messages';
 import { BlockUserButton, NewChatBanner } from '@/features/block-user';
@@ -217,7 +218,12 @@ export function ChatThreadPage() {
               >
                 ×
               </button>
-              <img alt="" onClick={(event) => event.stopPropagation()} src={modals.openedImage} />
+              <ReadyImage
+                fetchPriority="high"
+                alt=""
+                onClick={(event) => event.stopPropagation()}
+                src={modals.openedImage}
+              />
             </div>
           )}
 

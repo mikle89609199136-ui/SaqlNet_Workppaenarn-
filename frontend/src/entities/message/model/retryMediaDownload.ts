@@ -17,5 +17,8 @@ export async function retryMediaDownload(
 ): Promise<void> {
   const patch = await services.messageService.resolveMediaForDisplay(message.chatId, message);
   // Поля показа вложения есть у IMediaItem, а не у самого IMessageDto.
-  patchThreadMessage(queryClient, message.chatId, message.id, patch as Partial<IMediaItem>);
+  patchThreadMessage(queryClient, message.chatId, message.id, {
+    ...patch,
+    mediaPending: false,
+  } as Partial<IMediaItem>);
 }

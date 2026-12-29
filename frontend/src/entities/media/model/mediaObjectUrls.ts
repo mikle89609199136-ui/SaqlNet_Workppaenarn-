@@ -42,6 +42,10 @@ interface IEntry {
  */
 const entries = new Map<string, IEntry>();
 
+export function hasMediaObjectUrl(key: string): boolean {
+  return entries.has(key);
+}
+
 /** Незавершённые расшифровки: два сообщения могут ссылаться на один файл. */
 const pending = new Map<string, Promise<string>>();
 

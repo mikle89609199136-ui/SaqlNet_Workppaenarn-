@@ -1,6 +1,10 @@
 import { API_ENDPOINTS, ApiClient } from '@/shared/api';
 import { toPlayableVoiceBlob, type IVoiceMeta } from '@/shared/lib/voice';
-import { mediaBlobByUrl, resolveMediaObjectUrl } from '@/entities/media/model/mediaObjectUrls';
+import {
+  hasMediaObjectUrl,
+  mediaBlobByUrl,
+  resolveMediaObjectUrl,
+} from '@/entities/media/model/mediaObjectUrls';
 import { resolveChat } from '@/entities/chat/model/chatResolver';
 import type {
   IChatContext,
@@ -124,11 +128,29 @@ export class MessageService {
   async fetchMessagesPage(
     chatId: string,
     offset: number = 0,
-    limit: number = 50
+    limit: number = 50,
+    deferPhotos = false
   ): Promise<TMessagesList> {
-    return this.fetchDecryptedPage(chatId, offset, limit, (item, chatContext) =>
-      this.processMessageForDisplay(chatId, item, chatContext)
-    );
+    return this.fetchDecryptedPage(chatId, offset, limit, async (item, chatContext) => {
+      const meta = item.metadata;
+      // Только виртуальная лента умеет подгружать фотографии по мере появления.
+      // Не отдаём в img адрес зашифрованного файла.
+      if (
+        deferPhotos &&
+        item.type === 'image' &&
+        meta &&
+        'mediaUrl' in meta &&
+        meta.mediaEncrypted &&
+        meta.mediaUrl &&
+        isOwnMediaUrl(meta.mediaUrl) &&
+        !hasMediaObjectUrl(meta.mediaUrl)
+      ) {
+        const text = await this.decryptMessageText(chatId, item, chatContext);
+        const message = await this.decryptReplyPreview(chatId, text, chatContext);
+        return { ...message, mediaUrl: null, mediaPending: true };
+      }
+      return this.processMessageForDisplay(chatId, item, chatContext);
+    });
   }
 
   /**
@@ -356,6 +378,7 @@ export class MessageService {
         const localUrl =
           canRegister && uploadedUrl
             ? await resolveMediaObjectUrl(uploadedUrl, async () => {
+                if (mediaType === 'image') return media;
                 const blob = await this.cryptoService.decryptMedia(chatId, encryptedMedia);
                 return mediaType === 'voice' ? toPlayableVoiceBlob(blob) : blob;
               })

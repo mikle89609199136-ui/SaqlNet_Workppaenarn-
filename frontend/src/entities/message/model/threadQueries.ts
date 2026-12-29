@@ -15,7 +15,7 @@ export function messagesQuery(chatId: string) {
     // Расшифровка выполняется здесь, а не в select: select синхронен
     // и вызывается на каждом рендере — расшифровывать в нём невозможно.
     queryFn: ({ pageParam }) =>
-      services.messageService.fetchMessagesPage(chatId, pageParam, MESSAGES_PAGE_SIZE),
+      services.messageService.fetchMessagesPage(chatId, pageParam, MESSAGES_PAGE_SIZE, true),
     initialPageParam: 0,
     // Неполная страница означает, что история кончилась.
     getNextPageParam: (lastPage, allPages) =>

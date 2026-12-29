@@ -1,12 +1,13 @@
+import { ReadyImage } from '@/shared/ui/ReadyImage';
 import { AudioPlayer, Icon, VideoPlayer } from '@/shared/ui';
-import type { IMessageDto, TMediaUnavailableReason } from '../../model/types';
+import type { IMediaItem, IMessageDto, TMediaUnavailableReason } from '../../model/types';
 import { formatFileSize } from '@/shared/lib';
-import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 
 interface Props {
-  message: IMessageDto;
+  message: IMediaItem;
   onOpenImage: Dispatch<SetStateAction<string | null>>;
   /** Время и статус: у голосового они стоят под его длительностью. */
   trailing?: ReactNode;
@@ -30,6 +31,18 @@ function unavailableText(reason: TMediaUnavailableReason | undefined, t: TFuncti
     default:
       return t('mediaUnavailableUnencrypted', 'Медиа недоступно: файл не зашифрован');
   }
+}
+
+function PendingPhoto({ message, onRetryMedia }: Pick<Props, 'message' | 'onRetryMedia'>) {
+  useEffect(() => {
+    void onRetryMedia?.(message);
+  }, [message, onRetryMedia]);
+  return (
+    <div
+      aria-busy="true"
+      className="mb-2 aspect-[4/3] w-60 max-w-full rounded-[10px] bg-black/10 motion-safe:animate-pulse"
+    />
+  );
 }
 
 export const MessageMedia = ({ message, onOpenImage, trailing, onRetryMedia }: Props) => {
@@ -66,6 +79,7 @@ export const MessageMedia = ({ message, onOpenImage, trailing, onRetryMedia }: P
     );
   }
 
+  if (message.mediaPending) return <PendingPhoto message={message} onRetryMedia={onRetryMedia} />;
   if (!mediaUrl) return null;
 
   const actualType = mediaType || type;
@@ -78,7 +92,7 @@ export const MessageMedia = ({ message, onOpenImage, trailing, onRetryMedia }: P
         onClick={() => onOpenImage(mediaUrl)}
         type="button"
       >
-        <img alt="" className={`message-media message-media-${actualType}`} src={mediaUrl} />
+        <ReadyImage alt="" className={`message-media message-media-${actualType}`} src={mediaUrl} />
       </button>
     );
   }

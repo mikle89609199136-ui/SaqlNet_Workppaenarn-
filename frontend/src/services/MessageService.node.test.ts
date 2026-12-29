@@ -42,6 +42,32 @@ function createService() {
 }
 
 describe('MessageService: загрузка истории', () => {
+  it('лента не ждёт оригинал фотографии и повторно использует готовый адрес', async () => {
+    const url = '/api/v2/media/11223344-2222-4444-8444-123456789012';
+    const photo = {
+      ...message('pic', TARGET_CHAT, ''),
+      type: 'image',
+      metadata: { mediaUrl: url, mediaEncrypted: true },
+    };
+    const downloaded = vi.fn();
+    server.use(
+      http.get(api(`/messages/${TARGET_CHAT}`), () => HttpResponse.json({ messages: [photo] })),
+      http.get(api('/media/:id'), () => {
+        downloaded();
+        return new HttpResponse(null, { status: 404 });
+      })
+    );
+    const service = createService();
+    try {
+      const page = () => service.fetchMessagesPage(TARGET_CHAT, 0, 50, true);
+      expect((await page())[0]).toMatchObject({ mediaPending: true, mediaUrl: null });
+      const ready = await resolveMediaObjectUrl(url, async () => new Blob(['photo']));
+      expect((await page())[0]).toMatchObject({ mediaUrl: ready });
+      expect(downloaded).not.toHaveBeenCalled();
+    } finally {
+      clearMediaObjectUrls();
+    }
+  });
   it('should ask the server for the requested page', async () => {
     let requestedUrl = '';
     server.use(

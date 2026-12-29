@@ -154,6 +154,7 @@ export type TMediaUnavailableReason =
   | 'forbidden';
 
 export interface IMediaItem extends IMessageDto {
+  mediaPending?: boolean;
   mediaUrl?: string | null;
   mediaEncrypted?: boolean;
   mediaEncryption?: IEncryptedMedia | null;
