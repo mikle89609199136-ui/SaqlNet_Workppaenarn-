@@ -74,9 +74,11 @@ export function useChatActions() {
 
   const muteMutation = useMutation({
     mutationKey: ['chat', 'mute'],
-    mutationFn: ({ chat, muted }: { chat: IChatDto; muted: boolean }) =>
-      muted ? services.chatService.muteChat(chat.id) : services.chatService.unmuteChat(chat.id),
-    onMutate: async ({ chat, muted }) => {
+    mutationFn: ({ chat, muted, until }: { chat: IChatDto; muted: boolean; until?: string }) =>
+      muted
+        ? services.chatService.muteChat(chat.id, until)
+        : services.chatService.unmuteChat(chat.id),
+    onMutate: async ({ chat, muted, until }) => {
       await Promise.all([
         queryClient.cancelQueries({ queryKey: chatKeys.list() }),
         queryClient.cancelQueries({ queryKey: chatKeys.archived() }),
@@ -91,7 +93,7 @@ export function useChatActions() {
           ?.find((item) => item.id === chat.id),
         detail: queryClient.getQueryData<IChatDto>(chatKeys.detail(chat.id)),
       };
-      const update = (item: IChatDto) => ({ ...item, isMuted: muted, mutedUntil: undefined });
+      const update = (item: IChatDto) => ({ ...item, isMuted: muted, mutedUntil: until });
       for (const key of [chatKeys.list(), chatKeys.archived()])
         queryClient.setQueryData<IChatDto[]>(key, (list) =>
           list?.map((item) => (item.id === chat.id ? update(item) : item))
@@ -196,6 +198,12 @@ export function useChatActions() {
 
   return {
     togglePin,
+    muteFor: (chat: IChatDto, hours: number) =>
+      muteMutation.mutate({
+        chat,
+        muted: true,
+        until: hours ? new Date(Date.now() + hours * 3600000).toISOString() : undefined,
+      }),
     toggleMute: (chat: IChatDto) => {
       if (!muteMutation.isPending) muteMutation.mutate({ chat, muted: !isChatMuted(chat) });
     },

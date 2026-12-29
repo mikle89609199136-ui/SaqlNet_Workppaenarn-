@@ -30,6 +30,17 @@ registerAuthInterceptor();
 
 preventStrayFileDrop();
 
+// ПКМ в окне приложения не вызывает меню браузера. Событие доходит до
+// собственных меню чатов, сообщений и редактора, в том числе в диалогах.
+document.addEventListener(
+  'contextmenu',
+  (event) => {
+    if ('pointerType' in event && event.pointerType === 'touch') return;
+    event.preventDefault();
+  },
+  { capture: true }
+);
+
 // PWA (#880): установка на экран «Домой»; строка состояния — цвета темы.
 syncThemeColor();
 void registerServiceWorker();

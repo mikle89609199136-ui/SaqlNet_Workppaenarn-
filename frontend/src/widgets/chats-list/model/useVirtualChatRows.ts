@@ -1,12 +1,11 @@
-import type { IChatDto } from '@/types';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useCallback, useLayoutEffect, useState, type RefObject } from 'react';
 
 const CHAT_ROW_ESTIMATE_PX = 66;
 const OVERSCAN = 8;
 
-interface Params {
-  chats: IChatDto[];
+interface Params<T extends { id: string }> {
+  chats: T[];
   scrollRef: RefObject<HTMLElement | null>;
 }
 
@@ -29,7 +28,7 @@ function useOffsetInScroll(listElement: HTMLElement | null) {
   return offset;
 }
 
-export function useVirtualChatRows({ chats, scrollRef }: Params) {
+export function useVirtualChatRows<T extends { id: string }>({ chats, scrollRef }: Params<T>) {
   const [listElement, setListElement] = useState<HTMLElement | null>(null);
   const scrollMargin = useOffsetInScroll(listElement);
 

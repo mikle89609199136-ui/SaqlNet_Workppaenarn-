@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chatKeys } from '@/entities/chat';
+import { chatKeys, clearDraft, readRichDraft, writeDraft } from '@/entities/chat';
 import { useProfileStore } from '@/entities/user';
 import { clearToasts, getToasts } from '@/shared/ui';
 import { services } from '@/services';
@@ -20,6 +20,36 @@ describe('выбор чата для пересылки (#93)', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('уведомление CraneApp добавляется в конец черновика без отправки', async () => {
+    const send = vi.spyOn(services.messageService, 'forwardMessages');
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    const id = 'service-forward-target';
+    client.setQueryData(chatKeys.list(), [
+      { id, type: 'private', title: 'Борис', peerId: 'user-b' },
+    ]);
+    writeDraft(id, 'Старый текст');
+    try {
+      render(
+        <QueryClientProvider client={client}>
+          <I18nextProvider i18n={testI18n}>
+            <MemoryRouter>
+              <ForwardChatMessagesModal draftText={'CraneApp\nУведомление'} onClose={vi.fn()} />
+            </MemoryRouter>
+          </I18nextProvider>
+        </QueryClientProvider>
+      );
+      await userEvent.click(await screen.findByText('Борис'));
+      expect(readRichDraft(id).text).toBe('Старый текст\n\nCraneApp\nУведомление');
+      expect(send).not.toHaveBeenCalled();
+      expect(useForwardStore.getState().pending).toBeNull();
+    } finally {
+      clearDraft(id);
+      client.clear();
+    }
   });
 
   it('ничего не отправляет, а готовит пересылку и открывает целевой чат', async () => {
@@ -85,7 +115,7 @@ describe('пересылка в «Избранное»', () => {
     clearToasts();
   });
 
-  function renderPicker(chats: unknown[]) {
+  function renderPicker(chats: unknown[], draftText?: string) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     client.setQueryData(chatKeys.list(), chats);
     const onClose = vi.fn();
@@ -96,12 +126,16 @@ describe('пересылка в «Избранное»', () => {
             <Routes>
               <Route
                 element={
-                  <ForwardChatMessagesModal
-                    messages={messages}
-                    onClose={onClose}
-                    setSelectedMessages={vi.fn()}
-                    setSelectionMode={vi.fn()}
-                  />
+                  draftText ? (
+                    <ForwardChatMessagesModal draftText={draftText} onClose={onClose} />
+                  ) : (
+                    <ForwardChatMessagesModal
+                      messages={messages}
+                      onClose={onClose}
+                      setSelectedMessages={vi.fn()}
+                      setSelectionMode={vi.fn()}
+                    />
+                  )
                 }
                 path="/chats/chat-source"
               />
@@ -115,6 +149,31 @@ describe('пересылка в «Избранное»', () => {
   }
 
   const boris = { id: 'chat-b', type: 'private', title: 'Борис', peerId: 'user-b' };
+
+  it('после отмены запоздалый ответ не открывает «Избранное» и не меняет черновик', async () => {
+    const id = 'cancelled-service-draft';
+    let finish!: (chat: string) => void;
+    const pending = new Promise<string>((resolve) => {
+      finish = resolve;
+    });
+    const open = vi.spyOn(services.chatService, 'openSavedMessages').mockReturnValue(pending);
+    writeDraft(id, 'Старый текст');
+    try {
+      const { onClose } = renderPicker([boris], 'CraneApp');
+      await userEvent.click(screen.getByRole('button', { name: 'Избранное' }));
+      expect(open).toHaveBeenCalledOnce();
+      await userEvent.click(screen.getByRole('button', { name: 'Отмена' }));
+      await act(async () => {
+        finish(id);
+        await pending;
+      });
+      expect(onClose).toHaveBeenCalledOnce();
+      expect(readRichDraft(id).text).toBe('Старый текст');
+      expect(screen.queryByText('избранное открыто')).not.toBeInTheDocument();
+    } finally {
+      clearDraft(id);
+    }
+  });
 
   it('чата ещё нет — первая строка «Избранное», выбор заводит его и готовит пересылку', async () => {
     const open = vi

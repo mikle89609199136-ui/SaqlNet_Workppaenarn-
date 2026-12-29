@@ -2,7 +2,20 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { useMessageSearchStore } from '@/features/message-search';
-import { ChatsPage } from './ChatsPage';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useState } from 'react';
+import { ChatsPage as Page } from './ChatsPage';
+
+function ChatsPage() {
+  const [client] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  );
+  return (
+    <QueryClientProvider client={client}>
+      <Page />
+    </QueryClientProvider>
+  );
+}
 
 let mockIsMobile = false;
 let mockChatId: string | undefined;
@@ -61,6 +74,34 @@ describe('ChatsPage', () => {
     mockIsMobile = false;
     mockChatId = undefined;
     vi.clearAllMocks();
+  });
+
+  it('показывает служебный профиль в правой панели и закрывает по Escape', () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={['/chats/craneapp?profile=1']}>
+        <ChatsPage />
+      </MemoryRouter>
+    );
+    const slot = container.querySelector('#profile-slot');
+    expect(slot).toHaveAttribute('data-state', 'open');
+    expect(screen.getByRole('complementary', { name: /CraneApp/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('user-profile-panel')).not.toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(slot).toHaveAttribute('data-state', 'closed');
+  });
+
+  it('на телефоне не монтирует читающий уведомления тред до закрытия профиля', () => {
+    mockIsMobile = true;
+    render(
+      <MemoryRouter initialEntries={['/chats/craneapp?profile=1']}>
+        <ChatsPage />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole('dialog', { name: /CraneApp/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('outlet')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть профиль' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByTestId('outlet')).toBeInTheDocument();
   });
 
   describe('поиск по переписке (#841)', () => {

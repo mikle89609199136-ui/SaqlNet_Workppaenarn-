@@ -9,6 +9,7 @@ export {
 export { Badge } from './Badge';
 export { Banner } from './Banner';
 export { Button, buttonStyles } from './Button';
+export { ChatSearchControls } from './ChatSearchControls';
 export { Checkbox } from './Checkbox';
 export { Chip } from './Chip';
 export { ContextMenu, ContextMenuItem, ContextMenuSeparator, useContextMenu } from './ContextMenu';

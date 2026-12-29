@@ -1,6 +1,8 @@
 import { useDebounce } from '@/shared/lib';
 import { describeApiError } from '@/shared/api';
 import {
+  readRichDraft,
+  writeDraft,
   chatKeys,
   chatsQuery,
   getChatTitle,
@@ -11,25 +13,23 @@ import { useProfileStore } from '@/entities/user';
 import { services } from '@/services/serviceContainer';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TMessagesList } from '@/types';
-import { useMemo, useState, type MouseEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { Avatar, Button, Icon, Modal, showToast } from '@/shared/ui';
 import { useForwardStore } from '../model/forwardStore';
 
-interface Props {
-  messages: TMessagesList;
-  onClose: () => void;
-  setSelectedMessages: (messages: TMessagesList) => void;
-  setSelectionMode: (selectionMode: boolean) => void;
-}
+type Props = { onClose: () => void } & (
+  | { draftText: string }
+  | {
+      messages: TMessagesList;
+      setSelectedMessages: (messages: TMessagesList) => void;
+      setSelectionMode: (selectionMode: boolean) => void;
+    }
+);
 
-export const ForwardChatMessagesModal = ({
-  messages,
-  onClose,
-  setSelectedMessages,
-  setSelectionMode,
-}: Props) => {
+export const ForwardChatMessagesModal = (props: Props) => {
+  const { onClose } = props;
   const { t } = useTranslation();
   const viewerId = useProfileStore((state) => state.user?.id);
   const { data: chats = [] } = useQuery(chatsQuery());
@@ -39,6 +39,19 @@ export const ForwardChatMessagesModal = ({
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [openingSaved, setOpeningSaved] = useState(false);
+  // Ответ на создание «Избранного» может прийти уже после отмены,
+  // ухода со страницы или выбора другого получателя.
+  const pendingSaved = useRef<symbol | null>(null);
+  useLayoutEffect(
+    () => () => {
+      pendingSaved.current = null;
+    },
+    [viewerId]
+  );
+  function close() {
+    pendingSaved.current = null;
+    onClose();
+  }
 
   const debounceSearch = useDebounce(search);
 
@@ -59,10 +72,21 @@ export const ForwardChatMessagesModal = ({
      полем ввода, где к ней можно дописать комментарий или отменить её
      (#93). Прежде сообщения уходили от одного нажатия на строку списка. */
   const startForward = (chatId: string) => {
-    useForwardStore.getState().start(chatId, messages);
-    setSelectedMessages([]);
-    setSelectionMode(false);
-    onClose();
+    if (useProfileStore.getState().user?.id !== viewerId) return;
+    if ('draftText' in props) {
+      // У служебного уведомления нет серверного id. Сохраняем черновик
+      // получателя вместе с форматированием и добавляем текст в конец.
+      const current = readRichDraft(chatId);
+      writeDraft(chatId, {
+        ...current,
+        text: [current.text, props.draftText].filter(Boolean).join('\n\n'),
+      });
+    } else {
+      useForwardStore.getState().start(chatId, props.messages);
+      props.setSelectedMessages([]);
+      props.setSelectionMode(false);
+    }
+    close();
     navigate(`/chats/${chatId}`);
   };
 
@@ -81,14 +105,18 @@ export const ForwardChatMessagesModal = ({
       startForward(savedChat.id);
       return;
     }
-    if (openingSaved || !viewerId) return;
+    if (pendingSaved.current || !viewerId) return;
 
+    const request = Symbol();
+    pendingSaved.current = request;
     setOpeningSaved(true);
     try {
       const chatId = await services.chatService.openSavedMessages(viewerId);
+      if (pendingSaved.current !== request) return;
       void queryClient.invalidateQueries({ queryKey: chatKeys.list() });
       startForward(chatId);
     } catch (error) {
+      if (pendingSaved.current !== request) return;
       // Окно остаётся открытым, пересылка не начата.
       showToast(
         'error',
@@ -99,7 +127,10 @@ export const ForwardChatMessagesModal = ({
         )
       );
     } finally {
-      setOpeningSaved(false);
+      if (pendingSaved.current === request) {
+        pendingSaved.current = null;
+        setOpeningSaved(false);
+      }
     }
   }
 
@@ -107,7 +138,7 @@ export const ForwardChatMessagesModal = ({
     <Modal
       className="w-4/5 max-w-none bg-sheet md:w-100"
       label={t('forwardMessages', 'Переслать сообщения')}
-      onClose={onClose}
+      onClose={close}
     >
       <header className="flex justify-between items-center px-6 py-3">
         <h2 className="text-xl font-medium w-full text-left">{t('forward', 'Переслать...')}</h2>
@@ -115,7 +146,7 @@ export const ForwardChatMessagesModal = ({
         <Button
           aria-label={t('close', 'Закрыть')}
           className="shrink-0 text-ink-2 hover:text-ink"
-          onClick={onClose}
+          onClick={close}
           size="sm"
           variant="ghost"
         >
@@ -123,6 +154,9 @@ export const ForwardChatMessagesModal = ({
         </Button>
       </header>
 
+      {'draftText' in props && (
+        <p className="px-6 pb-2 text-ui text-ink-2">{t('service.forwardHint')}</p>
+      )}
       <div className="flex flex-col mb-auto">
         <div className="px-6 border-b border-line">
           <label className="flex gap-x-2 items-center relative">
@@ -193,7 +227,7 @@ export const ForwardChatMessagesModal = ({
       </div>
 
       <footer className="px-4 flex justify-end border-t border-line w-full py-2">
-        <Button onClick={onClose} size="sm" variant="ghost">
+        <Button onClick={close} size="sm" variant="ghost">
           {t('cancel', 'Отмена')}
         </Button>
       </footer>

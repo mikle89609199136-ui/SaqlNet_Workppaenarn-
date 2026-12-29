@@ -8,7 +8,11 @@ import { cn, useIsMobile, usePaneWidth } from '@/shared/lib';
 import { PaneResizer } from '@/shared/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Outlet, useParams } from 'react-router-dom';
+import { Outlet, useMatch, useParams } from 'react-router-dom';
+import { ROUTES } from '@/shared/config/routes';
+import { ServiceInboxProvider, ServiceProfile, useServiceView } from '@/features/service-inbox';
+import { useAppUpdateStore } from '@/features/app-update';
+import { useProfileStore } from '@/entities/user';
 import type { IProfileState } from '@/entities/user';
 import { BlockUserButton } from '@/features/block-user';
 import { MessageSearchResults, useMessageSearchStore } from '@/features/message-search';
@@ -29,6 +33,7 @@ const SIDEBAR_LIMITS = { min: 280, max: 520, fallback: 360 };
 const PANEL_MS = 320;
 const PANEL_EASE = 'ease-[cubic-bezier(0.2,0.8,0.2,1)]';
 
+const SERVICE_PROFILE = { kind: 'service' } as const;
 const CLOSED_PROFILE: IProfileState = { isOpen: false, userId: null, chat: null };
 
 function prefersReducedMotion(): boolean {
@@ -45,7 +50,18 @@ function prefersReducedMotion(): boolean {
  * профиль открывает сам экран чата.
  */
 export function ChatsPage() {
+  const owner = useProfileStore((state) => state.user?.id ?? '');
+  const remote = useAppUpdateStore((state) => state.remote);
+  return (
+    <ServiceInboxProvider key={owner} owner={owner} remote={remote}>
+      <ChatsLayout />
+    </ServiceInboxProvider>
+  );
+}
+
+function ChatsLayout() {
   const { chatId } = useParams();
+  const serviceOpen = useMatch(ROUTES.SERVICE);
   const isMobile = useIsMobile();
   const sidebar = usePaneWidth('sidebar', SIDEBAR_LIMITS);
   const listRef = useRef<HTMLDivElement>(null);
@@ -68,12 +84,35 @@ export function ChatsPage() {
   /* Панель уезжает с анимацией, поэтому её содержимое живёт ещё
      PANEL_MS после закрытия — иначе оно пропало бы в первый же кадр, и
      уезжала бы пустая рамка. */
-  const [leavingProfile, setLeavingProfile] = useState<IProfileState | null>(null);
-  const profileOpen = profileState.isOpen;
+  const serviceView = useServiceView();
+  const [leavingProfile, setLeavingProfile] = useState<
+    IProfileState | typeof SERVICE_PROFILE | null
+  >(null);
+  const currentProfile = serviceOpen
+    ? serviceView.profile
+      ? SERVICE_PROFILE
+      : null
+    : profileState.isOpen
+      ? profileState
+      : null;
+  const profileOpen = !!currentProfile;
+  useEffect(() => {
+    if (!serviceOpen || !serviceView.profile || isMobile) return;
+    const escape = (event: KeyboardEvent) => {
+      if (
+        event.key === 'Escape' &&
+        !event.defaultPrevented &&
+        !document.querySelector('dialog[open]')
+      )
+        serviceView.close();
+    };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [serviceOpen, serviceView, isMobile]);
 
   // Открытое запоминается прямо при отрисовке, а не эффектом: лишний
   // проход отрисовки ради копии состояния ни к чему.
-  if (profileOpen && leavingProfile !== profileState) setLeavingProfile(profileState);
+  if (currentProfile && leavingProfile !== currentProfile) setLeavingProfile(currentProfile);
 
   useEffect(() => {
     if (profileOpen) return undefined;
@@ -82,7 +121,7 @@ export function ChatsPage() {
     return () => clearTimeout(timer);
   }, [profileOpen]);
 
-  const shownProfile = profileOpen ? profileState : leavingProfile;
+  const shownProfile = currentProfile ?? leavingProfile;
   const searchOpen = useMessageSearchStore((state) => Boolean(chatId) && state.chatId === chatId);
   const closeSearch = useMessageSearchStore((state) => state.close);
 
@@ -92,6 +131,7 @@ export function ChatsPage() {
   const slotOpen = profileOpen || searchOpen;
 
   const closeProfile = () => {
+    if (serviceOpen && serviceView.profile) return serviceView.close();
     setProfileState(CLOSED_PROFILE);
     setProfileCloseToken((value) => value + 1);
   };
@@ -143,7 +183,9 @@ export function ChatsPage() {
   ) : null;
 
   if (isMobile) {
-    if (chatId) {
+    // Под полноэкранным профилем тред не виден и не должен читать уведомления.
+    if (serviceOpen && serviceView.profile) return <ServiceProfile mobile />;
+    if (chatId || serviceOpen) {
       return (
         <Outlet
           context={{
@@ -251,7 +293,9 @@ export function ChatsPage() {
                 'group-data-[state=closed]:translate-x-12 group-data-[state=closed]:opacity-0'
               )}
             >
-              {shownProfile.kind === 'group' && chatId ? (
+              {shownProfile.kind === 'service' ? (
+                <ServiceProfile />
+              ) : shownProfile.kind === 'group' && chatId ? (
                 <GroupInfoPanel
                   chatId={chatId}
                   key={chatId}

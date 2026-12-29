@@ -26,6 +26,8 @@ export interface IChatListItemMenuProps {
 }
 
 interface Props {
+  selection?: { checked: boolean; toggle: () => void };
+  onOpen?: () => void;
   chat: IChatDto;
   /** Сколько чатов уже закреплено: больше пяти держать не даём. */
   pinnedCount?: number;
@@ -37,7 +39,14 @@ interface Props {
   renderMenu?: (props: IChatListItemMenuProps) => React.ReactNode;
 }
 
-export function ChatListItem({ chat, pinnedCount = 0, currentUserId, renderMenu }: Props) {
+export function ChatListItem({
+  chat,
+  pinnedCount = 0,
+  currentUserId,
+  renderMenu,
+  selection,
+  onOpen,
+}: Props) {
   const { t, i18n } = useTranslation();
   const muted = useChatMuted(chat);
   const title = getChatTitle(chat, t);
@@ -117,13 +126,40 @@ export function ChatListItem({ chat, pinnedCount = 0, currentUserId, renderMenu 
   return (
     <>
       <NavLink
-        aria-haspopup="menu"
-        className={chatRowStyles}
+        aria-haspopup={selection ? undefined : 'menu'}
+        role={selection ? 'checkbox' : undefined}
+        aria-checked={selection?.checked}
+        className={cn(chatRowStyles, selection?.checked && 'bg-brand-soft')}
         data-menu={contextMenu?.open ? 'open' : undefined}
-        onContextMenu={handleContextMenu}
+        onContextMenu={selection ? undefined : handleContextMenu}
         to={ROUTES.CHAT_BY_ID(chat.id)}
-        {...longPress}
+        {...(selection ? {} : longPress)}
+        onClick={(event) => {
+          if (selection) {
+            event.preventDefault();
+            selection.toggle();
+          } else {
+            if (!event.ctrlKey && !event.metaKey && !event.shiftKey) onOpen?.();
+          }
+        }}
+        onKeyDown={(event) => {
+          if (selection && event.key === ' ') {
+            event.preventDefault();
+            selection.toggle();
+          }
+        }}
       >
+        {selection && (
+          <span
+            aria-hidden
+            className={cn(
+              'grid size-5 shrink-0 place-items-center rounded-full border border-ink-3',
+              selection.checked && 'border-brand bg-brand-fill text-on-brand'
+            )}
+          >
+            {selection.checked && <Icon name="check" className="size-3.5" />}
+          </span>
+        )}
         <Avatar
           className="size-(--chat-row-avatar)"
           icon={saved ? 'bookmark' : undefined}

@@ -6,6 +6,7 @@ export * from './model/userProfileQuery';
 export * from './model/searchUsersQuery';
 export * from './model/settingsQuery';
 export * from './model/securityQueries';
+export * from './model/serviceInbox';
 export * from './model/blockedUsersQuery';
 export * from './model/privacyExceptionsQuery';
 export * from './model/useApplyPreferences';
