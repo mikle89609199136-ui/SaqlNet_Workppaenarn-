@@ -244,6 +244,11 @@ AuthSession:
     isCurrent:
       type: boolean
       description: True when this row belongs to the token used for the request.
+    recentLoginTimesMs:
+      type: array
+      maxItems: 50
+      description: On the current session only, latest other logins to this account since this session began, including ended sessions, newest first. Unix milliseconds.
+      items: { type: integer, format: int64, minimum: 1 }
 AuthSessionsResponse:
   type: object
   required: [sessions]

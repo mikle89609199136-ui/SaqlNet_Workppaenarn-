@@ -53,6 +53,7 @@ func TestCanonicalSessionsAcrossDeviceAPIs(t *testing.T) {
 	secondID := register(second, "Second")
 	require.NotEqual(t, firstID, secondID)
 	require.Equal(t, firstID, register(first, "First updated"))
+	var secondLoginMS int64
 	for _, token := range []string{first, second} {
 		a := request(http.MethodGet, "/api/v2/auth/sessions", token, "", authHandler.Sessions)
 		b := request(http.MethodGet, "/api/v2/users/devices", token, "", userHandler.Devices)
@@ -71,6 +72,11 @@ func TestCanonicalSessionsAcrossDeviceAPIs(t *testing.T) {
 		require.True(t, sessions.Sessions[0].IsCurrent)
 		require.True(t, devices.Devices[0].IsCurrent)
 		require.False(t, sessions.Sessions[1].IsCurrent)
+		require.Empty(t, sessions.Sessions[1].RecentLoginTimesMS)
+		if token == first {
+			secondLoginMS = sessions.Sessions[1].CreatedAt.UnixMilli()
+			require.Equal(t, []int64{secondLoginMS}, sessions.Sessions[0].RecentLoginTimesMS)
+		}
 		require.False(t, devices.Devices[1].IsCurrent)
 		for i := range sessions.Sessions {
 			require.Equal(t, sessions.Sessions[i].ID, devices.Devices[i].ID)
@@ -94,6 +100,13 @@ func TestCanonicalSessionsAcrossDeviceAPIs(t *testing.T) {
 	after, err := users.Devices(t.Context(), owner, first)
 	require.NoError(t, err)
 	require.Equal(t, before[:1], after, "revoking another session must preserve the caller's entire metadata")
+	// A browser polling for the first time after revocation still sees the
+	// login time, but the ended device is not in the active list.
+	current, err := service.Sessions(t.Context(), owner, first)
+	require.NoError(t, err)
+	require.Len(t, current, 1)
+	require.True(t, current[0].IsCurrent)
+	require.Equal(t, []int64{secondLoginMS}, current[0].RecentLoginTimesMS)
 	response = request(http.MethodGet, "/api/v2/auth/sessions", second, "", authHandler.Sessions)
 	require.Equal(t, http.StatusUnauthorized, response.Code)
 	_, err = users.RegisterDevice(t.Context(), owner, authctx.TokenHash(second), "overwrite", "mobile", "", "", "SameBrowser/1.0")
