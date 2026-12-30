@@ -6,13 +6,13 @@ it('показывает только загруженное фото и сбр�
   const error = vi.fn();
   const { container, rerender } = render(<ReadyImage alt="" src="/one.jpg" />);
   const first = container.querySelector('img')!;
-  expect(first.style.opacity).toBe('0');
+  expect(first).toHaveAttribute('data-ready', 'false');
   fireEvent.load(first);
-  expect(first.style.opacity).toBe('');
+  expect(first).toHaveAttribute('data-ready', 'true');
   rerender(<ReadyImage alt="" src="/two.jpg" onError={error} />);
   const second = container.querySelector('img')!;
-  expect(second.style.opacity).toBe('0');
+  expect(second).toHaveAttribute('data-ready', 'false');
   fireEvent.error(second);
   expect(error).toHaveBeenCalledOnce();
-  expect(second.style.opacity).toBe('0');
+  expect(second).toHaveAttribute('data-ready', 'false');
 });
