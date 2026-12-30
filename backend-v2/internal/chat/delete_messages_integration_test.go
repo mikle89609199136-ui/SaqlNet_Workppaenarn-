@@ -40,8 +40,14 @@ func TestClearPrivateHistory(t *testing.T) {
 	mine, err := s.ListMessages(ctx, me, id, 50, 0)
 	require.NoError(t, err)
 	require.Len(t, mine, 1)
+	require.NoError(t, s.SetFlag(ctx, me, id, "pin", true))
 	require.NoError(t, s.SetFlag(ctx, me, id, "archive", true))
 	require.NoError(t, s.ClearPrivateHistory(ctx, me, id, newer, true))
+	var reset bool
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT NOT is_pinned AND pinned_at IS NULL
+ AND NOT is_archived AND archived_at IS NULL FROM chats.user_chat_settings
+ WHERE user_id = $1 AND chat_id = $2`, me, id).Scan(&reset))
+	require.True(t, reset)
 	mine, err = s.ListMessages(ctx, me, id, 50, 0)
 	require.NoError(t, err)
 	require.Empty(t, mine)

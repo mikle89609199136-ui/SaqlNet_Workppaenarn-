@@ -80,6 +80,7 @@ func newLimiterSet(cfg rateLimitConfig) *limiterSet {
 			routeGroupPassword2FA:   newTokenBucket(cfg.password2FA.rate, float64(cfg.password2FA.burst)),
 			routeGroupOtherAuth:     newTokenBucket(cfg.otherAuth.rate, float64(cfg.otherAuth.burst)),
 			routeGroupQRPoll:        newTokenBucket(cfg.qrPoll.rate, float64(cfg.qrPoll.burst)),
+			routeGroupSessionPoll:   newTokenBucket(cfg.sessionPoll.rate, float64(cfg.sessionPoll.burst)),
 			routeGroupUsernameCheck: newTokenBucket(cfg.usernameCheck.rate, float64(cfg.usernameCheck.burst)),
 			routeGroupMessageWrite:  newTokenBucket(cfg.messageWrite.rate, float64(cfg.messageWrite.burst)),
 			routeGroupMessageRead:   newTokenBucket(cfg.messageRead.rate, float64(cfg.messageRead.burst)),
