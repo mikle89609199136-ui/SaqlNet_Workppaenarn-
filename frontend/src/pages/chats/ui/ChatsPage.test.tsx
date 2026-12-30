@@ -47,6 +47,11 @@ vi.mock('@/features/group-management', () => ({
   CreateGroupModal: () => <div data-testid="create-group-modal">Создание группы</div>,
 }));
 
+// В общем воркере не загружаем GroupInfoModal с подменённым useParams.
+vi.mock('@/widgets/group-info', () => ({
+  GroupInfoPanel: () => null,
+}));
+
 vi.mock('@/features/user-profile', () => ({
   UserProfilePanel: () => <div data-testid="user-profile-panel">Профиль пользователя</div>,
 }));
