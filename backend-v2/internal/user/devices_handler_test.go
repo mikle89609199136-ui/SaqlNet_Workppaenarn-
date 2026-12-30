@@ -72,7 +72,7 @@ func TestDevices_EmptyListSerializedAsArray(t *testing.T) {
 		WithArgs("user-id", authctx.TokenHash("caller-token")).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"id", "device_name", "device_type", "ip_address", "last_active", "created_at",
-			"location", "user_agent", "is_current",
+			"location", "user_agent", "is_current", "recent_logins",
 		}))
 
 	handler := NewHandler(NewService(db), nil)
@@ -112,10 +112,10 @@ func TestDevices_ReturnsList(t *testing.T) {
 
 	rows := sqlmock.NewRows([]string{
 		"id", "device_name", "device_type", "ip_address", "last_active", "created_at",
-		"location", "user_agent", "is_current",
+		"location", "user_agent", "is_current", "recent_logins",
 	}).AddRow("session-1", "Device One", "desktop", "IP A",
 		time.Date(2026, 10, 16, 10, 0, 0, 0, time.UTC), time.Date(2026, 10, 16, 9, 0, 0, 0, time.UTC),
-		"Unknown", "audit-agent-1", true)
+		"Unknown", "audit-agent-1", true, "{1700000000123}")
 
 	mock.ExpectQuery(`SELECT s.id::text.*FROM auth.sessions s`).
 		WithArgs("user-id", authctx.TokenHash("caller-token")).
