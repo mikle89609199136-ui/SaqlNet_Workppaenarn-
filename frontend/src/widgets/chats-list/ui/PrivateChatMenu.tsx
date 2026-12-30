@@ -203,6 +203,7 @@ export function PrivateChatMenu({
           </Row>
         </>
       )}
+      {page !== 'mute' && <p className="px-3 py-1.5 text-meta text-ink-2">{t('ls.localOnly')}</p>}
     </ContextMenu>
   );
 }

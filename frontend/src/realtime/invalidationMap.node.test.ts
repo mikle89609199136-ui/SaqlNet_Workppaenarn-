@@ -32,6 +32,13 @@ describe('полнота таблицы событий', () => {
 describe('что устаревает при событии', () => {
   const chatId = 'chat-1';
 
+  it('обновляет архив при очистке истории на другом устройстве', () => {
+    const keys = resolveInvalidations(WS_EVENTS.CHAT.UPDATED, { chatId });
+    expect(keys).toEqual(
+      expect.arrayContaining([chatKeys.detail(chatId), chatKeys.list(), chatKeys.archived()])
+    );
+  });
+
   it('only invalidates settings for the current owner and known event version', () => {
     expect(
       resolveInvalidations(WS_EVENTS.USER.SETTINGS_UPDATED, {

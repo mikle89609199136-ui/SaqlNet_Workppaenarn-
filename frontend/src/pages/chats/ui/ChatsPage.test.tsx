@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { useMessageSearchStore } from '@/features/message-search';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useProfileStore } from '@/entities/user';
 import { ChatsPage as Page } from './ChatsPage';
 
 function ChatsPage() {
@@ -36,7 +37,9 @@ vi.mock('@/shared/lib', async (importOriginal) => {
   };
 });
 
-vi.mock('@/widgets/chats-list', () => ({
+vi.mock('@/widgets/chats-list', async () => ({
+  clearPrivateUnread: (await import('@/widgets/chats-list/model/usePrivateList'))
+    .clearPrivateUnread,
   ChatsList: () => <div data-testid="chats-list">Список чатов</div>,
 }));
 
@@ -74,6 +77,30 @@ describe('ChatsPage', () => {
     mockIsMobile = false;
     mockChatId = undefined;
     vi.clearAllMocks();
+  });
+
+  it('на телефоне снимает ручную отметку при прямом входе в чат без списка', () => {
+    mockIsMobile = true;
+    mockChatId = 'dm';
+    const key = 'craneapp.private-list.v1.owner';
+    const user = useProfileStore.getState().user;
+    useProfileStore.setState({ user: { id: 'owner' } as NonNullable<typeof user> });
+    localStorage.setItem(
+      key,
+      JSON.stringify({ folders: [], unread: ['dm', 'other'], keepEmpty: [] })
+    );
+    try {
+      render(
+        <MemoryRouter initialEntries={['/chats/dm']}>
+          <ChatsPage />
+        </MemoryRouter>
+      );
+      expect(screen.queryByTestId('chats-list')).toBeNull();
+      expect(JSON.parse(localStorage.getItem(key)!).unread).toEqual(['other']);
+    } finally {
+      localStorage.removeItem(key);
+      act(() => useProfileStore.setState({ user }));
+    }
   });
 
   it('показывает служебный профиль в правой панели и закрывает по Escape', () => {

@@ -1,4 +1,4 @@
-import { ChatsList } from '@/widgets/chats-list';
+import { ChatsList, clearPrivateUnread } from '@/widgets/chats-list';
 import { CreateGroupModal } from '@/features/group-management';
 import { GroupInfoPanel } from '@/widgets/group-info';
 import { setCallStage, useCall } from '@/features/call';
@@ -63,6 +63,10 @@ function ChatsLayout() {
   const { chatId } = useParams();
   const serviceOpen = useMatch(ROUTES.SERVICE);
   const isMobile = useIsMobile();
+  const owner = useProfileStore((state) => state.user?.id);
+  useEffect(() => {
+    if (isMobile && owner && chatId) clearPrivateUnread(owner, chatId);
+  }, [isMobile, owner, chatId]);
   const sidebar = usePaneWidth('sidebar', SIDEBAR_LIMITS);
   const listRef = useRef<HTMLDivElement>(null);
   const [profileState, setProfileState] = useState<IProfileState>(CLOSED_PROFILE);

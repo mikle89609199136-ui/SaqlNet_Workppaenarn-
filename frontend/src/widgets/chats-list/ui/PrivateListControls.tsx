@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Archive, ArchiveRestore, CheckCheck, X } from 'lucide-react';
+import { Archive, ArchiveRestore, CheckCheck, Pencil, Trash2, X } from 'lucide-react';
 import { getChatTitle } from '@/entities/chat';
 import { cn } from '@/shared/lib';
 import { ConfirmDialog } from '@/shared/ui';
@@ -9,8 +9,6 @@ import type { PrivateList } from '../model/usePrivateList';
 
 export function PrivateListDialogs({ list }: { list: PrivateList }) {
   const { t } = useTranslation();
-  const [value, setValue] = useState('');
-  const [error, setError] = useState(false);
   const { question, busy } = list;
   if (question) {
     const remove = question.remove;
@@ -35,16 +33,33 @@ export function PrivateListDialogs({ list }: { list: PrivateList }) {
       </ConfirmDialog>
     );
   }
-  if (!list.creating) return null;
+  return list.creating ? <FolderNameDialog list={list} close={() => list.createFor('')} /> : null;
+}
+
+function FolderNameDialog({
+  list,
+  previous,
+  close,
+}: {
+  list: PrivateList;
+  previous?: string;
+  close: () => void;
+}) {
+  const { t } = useTranslation();
+  const [value, setValue] = useState(previous ?? '');
+  const [error, setError] = useState(false);
   const submit = () => {
-    if (!list.createFolder(value)) setError(true);
+    if (list.saveFolder(value, previous)) close();
+    else setError(true);
   };
   return (
     <ConfirmDialog
       open
-      title={t('ls.newFolder', 'Новая папка')}
-      confirmLabel={t('ls.create', 'Создать')}
-      onCancel={() => list.createFor('')}
+      title={
+        previous ? t('ls.renameFolder', 'Переименовать папку') : t('ls.newFolder', 'Новая папка')
+      }
+      confirmLabel={previous ? t('save', 'Сохранить') : t('ls.create', 'Создать')}
+      onCancel={close}
       onConfirm={submit}
     >
       <label className="flex flex-col gap-2">
@@ -70,12 +85,15 @@ export function PrivateListDialogs({ list }: { list: PrivateList }) {
           </span>
         )}
       </label>
+      <p className="mt-2 text-meta text-ink-2">{t('ls.localOnly')}</p>
     </ConfirmDialog>
   );
 }
 
 export function FolderBar({ list, onChange }: { list: PrivateList; onChange: () => void }) {
   const { t } = useTranslation();
+  const [editing, setEditing] = useState<{ name: string; remove: boolean } | null>(null);
+  const close = () => setEditing(null);
   if (!list.prefs.folders.length) return null;
   return (
     <div
@@ -83,24 +101,65 @@ export function FolderBar({ list, onChange }: { list: PrivateList; onChange: () 
       role="group"
       aria-label={t('ls.folders', 'Папки чатов')}
     >
+      {editing &&
+        (editing.remove ? (
+          <ConfirmDialog
+            open
+            danger
+            title={t('ls.deleteFolder')}
+            confirmLabel={t('delete', 'Удалить')}
+            onCancel={close}
+            onConfirm={() => {
+              list.deleteFolder(editing.name);
+              close();
+            }}
+          >
+            {t('ls.deleteFolderText', { name: editing.name })}
+          </ConfirmDialog>
+        ) : (
+          <FolderNameDialog list={list} previous={editing.name} close={close} />
+        ))}
       {['', ...list.prefs.folders.map((f) => f.name)].map((name) => {
         const active = (list.folder?.name ?? '') === name;
         return (
-          <button
-            key={name}
-            type="button"
-            aria-pressed={active}
-            onClick={() => {
-              list.setFolder(name);
-              onChange();
-            }}
-            className={cn(
-              'max-w-48 shrink-0 truncate rounded-pill px-3 py-1.5 text-ui font-medium',
-              active ? 'bg-brand-soft text-brand' : 'text-ink-2 hover:bg-sheet-2'
+          <div key={name} className="flex shrink-0 items-center">
+            <button
+              type="button"
+              aria-pressed={active}
+              onClick={() => {
+                list.setFolder(name);
+                onChange();
+              }}
+              className={cn(
+                'max-w-48 shrink-0 truncate rounded-pill px-3 py-1.5 text-ui font-medium',
+                active ? 'bg-brand-soft text-brand' : 'text-ink-2 hover:bg-sheet-2'
+              )}
+            >
+              {name || t('ls.all', 'Все')}
+            </button>
+            {active && name && (
+              <>
+                <button
+                  type="button"
+                  aria-label={t('ls.renameFolder')}
+                  title={t('ls.renameFolder')}
+                  className="rounded-control p-2 text-ink-2 hover:bg-sheet-2"
+                  onClick={() => setEditing({ name, remove: false })}
+                >
+                  <Pencil size={16} />
+                </button>
+                <button
+                  type="button"
+                  aria-label={t('ls.deleteFolder')}
+                  title={t('ls.deleteFolder')}
+                  className="rounded-control p-2 text-danger hover:bg-sheet-2"
+                  onClick={() => setEditing({ name, remove: true })}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </>
             )}
-          >
-            {name || t('ls.all', 'Все')}
-          </button>
+          </div>
         );
       })}
     </div>
