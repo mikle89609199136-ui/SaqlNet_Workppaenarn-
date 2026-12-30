@@ -634,6 +634,7 @@ export const MessageBubble = memo(
                 message={message}
                 mine={mine}
                 onJumpToMessage={onJumpToMessage}
+                onRetryMedia={onRetryMedia}
                 repliedMessage={repliedMessage}
               />
             )}
