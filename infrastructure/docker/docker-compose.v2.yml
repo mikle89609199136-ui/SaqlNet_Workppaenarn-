@@ -99,6 +99,13 @@ services:
       args:
         SERVICE: chat
     environment:
+      TURN_KEY_ID: ${TURN_KEY_ID:-}
+      TURN_KEY_API_TOKEN: ${TURN_KEY_API_TOKEN:-}
+      TURN_URL: ${TURN_URL:-}
+      TURN_USERNAME: ${TURN_USERNAME:-}
+      TURN_CREDENTIAL: ${TURN_CREDENTIAL:-}
+      METERED_DOMAIN: ${METERED_DOMAIN:-}
+      METERED_API_KEY: ${METERED_API_KEY:-}
       CRANE_ENV: ${CRANE_ENV:-development}
       DATABASE_URL: postgres://craneapp:craneapp-local@postgres:5432/craneapp?sslmode=disable
       CRYPTO_URL: http://crypto:5005

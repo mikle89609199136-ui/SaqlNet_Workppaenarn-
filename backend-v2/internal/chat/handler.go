@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"context"
 	"craneapp/backend-v2/internal/platform/authctx"
 	"craneapp/backend-v2/internal/platform/config"
 	"craneapp/backend-v2/internal/platform/httpx"
@@ -638,7 +639,7 @@ func (h *Handler) CallRoom(w http.ResponseWriter, r *http.Request) {
 			"callKind": input.CallKind,
 			"hostId":   current.ID,
 		},
-		"iceServers":      getIceServers(),
+		"iceServers":      getIceServers(r.Context()),
 		"maxParticipants": maxCallParticipants,
 	})
 }
@@ -649,11 +650,14 @@ type IceServer struct {
 	Credential string      `json:"credential,omitempty"`
 }
 
-func getIceServers() []IceServer {
+func getIceServers(ctx context.Context) []IceServer {
 	servers := []IceServer{
 		{URLs: "stun:stun.l.google.com:19302"},
 		{URLs: "stun:stun1.l.google.com:19302"},
 		{URLs: "stun:stun2.l.google.com:19302"},
+	}
+	if relays := cloudflareRelays(ctx, http.DefaultClient); len(relays) > 0 {
+		return append(servers, relays...)
 	}
 	if metered := fetchMeteredIceServers(); len(metered) > 0 {
 		return metered
@@ -677,7 +681,7 @@ func fetchMeteredIceServers() []IceServer {
 	client := http.Client{Timeout: 4 * time.Second}
 	resp, err := client.Get("https://" + domain + "/api/v2/turn/credentials?apiKey=" + url.QueryEscape(apiKey))
 	if err != nil {
-		slog.Warn("fetch metered turn credentials failed", "err", err)
+		slog.Warn("fetch metered turn credentials failed")
 		return nil
 	}
 	defer resp.Body.Close()
@@ -698,10 +702,10 @@ func (h *Handler) IceServers(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, r)
 		return
 	}
-	servers := getIceServers()
+	servers := getIceServers(r.Context())
 	hasTurn := false
 	for _, s := range servers {
-		if str, ok := s.URLs.(string); ok && strings.HasPrefix(str, "turn:") {
+		if hasRelayURL(s.URLs) {
 			hasTurn = true
 			break
 		}
@@ -736,7 +740,7 @@ func (h *Handler) GetRoom(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"success":         true,
 		"room":            room,
-		"iceServers":      getIceServers(),
+		"iceServers":      getIceServers(r.Context()),
 		"maxParticipants": maxCallParticipants,
 	})
 }

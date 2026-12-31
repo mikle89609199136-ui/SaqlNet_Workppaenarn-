@@ -182,7 +182,7 @@ describe('PeerConnectionManager', () => {
 
     const pc = (await manager.initialize()) as unknown as MockRTCPeerConnection;
 
-    expect(spyGetIce).toHaveBeenCalled();
+    expect(spyGetIce).toHaveBeenCalledWith('room-1');
     expect(pc.iceServers).toEqual([
       { urls: 'turn:turn.crane.app:3478', username: 'u', credential: 'p' },
     ]);

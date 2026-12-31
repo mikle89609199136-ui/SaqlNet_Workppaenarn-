@@ -144,7 +144,7 @@ export class PeerConnectionManager {
         // Запрашиваем ICE-серверы из бэкенда, если не переданы явно
         if (!this.options.iceServers || this.options.iceServers.length === 0) {
           try {
-            const iceConfig = await services.callService.getIceServers();
+            const iceConfig = await services.callService.getIceServers(this.roomId);
             const rawServers =
               iceConfig?.servers ??
               (iceConfig as unknown as { iceServers?: IIceServer[] })?.iceServers;
