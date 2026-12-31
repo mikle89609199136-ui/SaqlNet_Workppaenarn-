@@ -72,12 +72,10 @@ export function ServiceThread({ onEnd, problem, dismiss, onForward }: Props) {
   const last = inbox?.rows.at(-1);
   const lastKey = last && noticeKey(last);
 
-  const hasSessions = !!inbox?.sessions;
-  const statusChanged = inbox?.waiting || inbox?.failed;
   useEffect(() => {
     const node = log.current;
     if (node) node.scrollTop = node.scrollHeight;
-  }, [lastKey, hasSessions, statusChanged]);
+  }, [lastKey]);
 
   useEffect(() => {
     const key = location.state?.notice;

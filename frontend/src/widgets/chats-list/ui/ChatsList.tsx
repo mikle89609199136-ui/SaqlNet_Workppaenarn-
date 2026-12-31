@@ -80,11 +80,7 @@ export function ChatsList({ onOpenCreateGroup }: Props) {
      см. `isConversationStarted`. Фильтр стоит здесь, а не в запросе:
      тем же запросом пользуется выбор участников группы, и там нужны все
      собеседники. */
-  const visibleChats = useMemo(
-    () =>
-      chats.filter((chat) => isConversationStarted(chat) || list.prefs.keepEmpty.includes(chat.id)),
-    [chats, list.prefs.keepEmpty]
-  );
+  const visibleChats = useMemo(() => chats.filter(isConversationStarted), [chats]);
   const pinnedCount = useMemo(
     () => visibleChats.filter((chat) => chat.isPinned).length,
     [visibleChats]

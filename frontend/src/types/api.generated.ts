@@ -4035,6 +4035,8 @@ export interface components {
              * @description Future UTC expiry of the authenticated member's personal mute. Omitted when unmuted, expired or muted indefinitely; isMuted distinguishes those states.
              */
             mutedUntil?: string;
+            /** @description Keep an empty private conversation in this member’s chat list after clearing history. */
+            keepEmpty?: boolean;
             /**
              * @description Hide message text in notifications for the authenticated user in this chat.
              * @default false

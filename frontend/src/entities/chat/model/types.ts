@@ -27,6 +27,7 @@ export interface ILastMessageDto {
 }
 
 export interface IChatDto {
+  keepEmpty?: boolean;
   hideNotificationPreview?: boolean;
   id: string;
   type: TChatType;

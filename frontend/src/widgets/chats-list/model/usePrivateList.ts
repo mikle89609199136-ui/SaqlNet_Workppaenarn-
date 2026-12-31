@@ -13,7 +13,6 @@ const ids = z.array(z.string());
 const schema = z.object({
   folders: z.array(z.object({ name: z.string().trim().min(1).max(40), ids })),
   unread: ids,
-  keepEmpty: ids,
 });
 type Prefs = z.infer<typeof schema>;
 export type FolderEntry = Prefs['folders'][number];
@@ -27,7 +26,7 @@ function load(key: string): Prefs {
   } catch {
     /* Хранилище отключено. */
   }
-  return { folders: [], unread: [], keepEmpty: [] };
+  return { folders: [], unread: [] };
 }
 function include(list: string[], id: string, yes: boolean) {
   return yes ? [...new Set([...list, id])] : list.filter((x) => x !== id);
@@ -156,7 +155,6 @@ export function usePrivateList(owner: string | undefined) {
       const prefs = latest();
       save({
         unread: include(prefs.unread, chat.id, false),
-        keepEmpty: include(prefs.keepEmpty, chat.id, !remove),
         folders: remove
           ? prefs.folders.map((f) => ({ ...f, ids: include(f.ids, chat.id, false) }))
           : prefs.folders,

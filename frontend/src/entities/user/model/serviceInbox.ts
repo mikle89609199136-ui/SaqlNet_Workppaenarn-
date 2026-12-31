@@ -64,14 +64,29 @@ export function saveInbox(owner: string, rows: Notice[]) {
 }
 
 export function addNotices(rows: Notice[], incoming: Notice[]) {
-  const keys = new Set(rows.map(noticeKey));
-  const next = [...rows];
+  // A session can stop being current without a new login. Only reconcile
+  // unambiguous timestamps. Two active sessions can share a millisecond.
+  const roles = new Map<number, 'login' | 'ownLogin' | null>();
+  for (const item of incoming) {
+    if (item.kind !== 'login' && item.kind !== 'ownLogin') continue;
+    roles.set(item.at, roles.has(item.at) ? null : item.kind);
+  }
+  const keys = new Set<string>();
+  const next: Notice[] = [];
+  for (const row of rows) {
+    const role = (row.kind === 'login' || row.kind === 'ownLogin') && roles.get(row.at);
+    const item = role && role !== row.kind ? { ...row, kind: role } : row;
+    const key = noticeKey(item);
+    if (keys.has(key)) continue;
+    keys.add(key);
+    next.push(item);
+  }
   for (const item of incoming) {
     if (!valid(item) || keys.has(noticeKey(item))) continue;
     keys.add(noticeKey(item));
     next.push(item);
   }
-  if (next.length === rows.length) return rows;
+  if (next.length === rows.length && next.every((item, i) => item === rows[i])) return rows;
   next.sort((a, b) => Number(b.kind === 'welcome') - Number(a.kind === 'welcome') || a.at - b.at);
   // The provider polls the current build with a fresh timestamp. Keep one
   // hidden marker after eviction so it cannot reappear as an unread update.

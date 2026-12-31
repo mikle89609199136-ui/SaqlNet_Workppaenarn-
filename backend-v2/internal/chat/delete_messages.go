@@ -39,10 +39,11 @@ func (s *Service) ClearPrivateHistory(ctx context.Context, userID, chatID, throu
 	}
 	if through != "" {
 		result, err := tx.ExecContext(ctx, `
-			INSERT INTO chats.user_chat_settings AS cs (user_id, chat_id, cleared_through)
-			SELECT $1, chat_id, created_at FROM messages.messages WHERE id = $3 AND chat_id = $2
+			INSERT INTO chats.user_chat_settings AS cs (user_id, chat_id, cleared_through, keep_empty)
+			SELECT $1, chat_id, created_at, $4 FROM messages.messages WHERE id = $3 AND chat_id = $2
 			ON CONFLICT (user_id, chat_id) DO UPDATE
-			SET cleared_through = GREATEST(cs.cleared_through, EXCLUDED.cleared_through)`, userID, chatID, through)
+			SET cleared_through = EXCLUDED.cleared_through, keep_empty = EXCLUDED.keep_empty
+			WHERE cs.cleared_through IS NULL OR cs.cleared_through <= EXCLUDED.cleared_through`, userID, chatID, through, !remove)
 		if err != nil {
 			return err
 		}
@@ -51,12 +52,19 @@ func (s *Service) ClearPrivateHistory(ctx context.Context, userID, chatID, throu
 			return err
 		}
 		if n == 0 {
+			var exists bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM messages.messages WHERE id = $1 AND chat_id = $2)`, through, chatID).Scan(&exists); err != nil {
+				return err
+			}
+			if exists {
+				return nil
+			}
 			return ErrNotFound
 		}
 	}
 	if remove {
 		_, err = tx.ExecContext(ctx, `
-			UPDATE chats.user_chat_settings SET is_pinned = FALSE, pinned_at = NULL,
+			UPDATE chats.user_chat_settings SET keep_empty = FALSE, is_pinned = FALSE, pinned_at = NULL,
 				is_archived = FALSE, archived_at = NULL WHERE user_id = $1 AND chat_id = $2`, userID, chatID)
 		if err != nil {
 			return err

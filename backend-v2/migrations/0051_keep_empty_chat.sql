@@ -1,0 +1,1 @@
+ALTER TABLE chats.user_chat_settings ADD COLUMN IF NOT EXISTS keep_empty BOOLEAN NOT NULL DEFAULT FALSE;

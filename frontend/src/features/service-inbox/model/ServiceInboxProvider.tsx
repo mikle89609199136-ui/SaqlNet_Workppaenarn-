@@ -100,7 +100,7 @@ export function ServiceInboxProvider({ owner, remote, children }: Props) {
           (n) =>
             n.kind === 'login' &&
             n.at >= previous.find((p) => p.kind === 'welcome')!.at &&
-            !previous.includes(n)
+            !previous.some((p) => (p.kind === 'login' || p.kind === 'ownLogin') && p.at === n.at)
         )
       ) {
         showToast('warning', t('service.loginAlert', 'CraneApp · Новый вход в аккаунт'));

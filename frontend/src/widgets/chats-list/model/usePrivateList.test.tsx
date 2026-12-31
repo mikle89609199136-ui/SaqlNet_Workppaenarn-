@@ -16,7 +16,7 @@ const chat = makeChat({
   unreadCount: 2,
   lastMessage: makeMessage({ id: 'last' }),
 });
-const initial = { folders: [], unread: ['dm'], keepEmpty: [] };
+const initial = { folders: [], unread: ['dm'] };
 function setup() {
   localStorage.setItem(key, JSON.stringify(initial));
   const client = new QueryClient();
@@ -53,7 +53,6 @@ it('при успешной очистке сохраняет папку, соз
   expect(list.current.prefs).toEqual({
     folders: [{ name: 'Работа', ids: ['dm'] }],
     unread: [],
-    keepEmpty: ['dm'],
   });
 });
 

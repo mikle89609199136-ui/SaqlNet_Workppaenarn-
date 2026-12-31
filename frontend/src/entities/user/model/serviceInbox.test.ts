@@ -127,3 +127,22 @@ it('не возвращает удалённое обновление после
   const newer = addNotices(next, [{ ...update, build: 'b2', at: 300 }]);
   expect(newer.at(-1)).toMatchObject({ build: 'b2', read: false });
 });
+
+it('при смене текущего сеанса сохраняет одно уведомление и его состояние', () => {
+  const prior = { ...session, isCurrent: true };
+  const current = { ...prior, id: 'later', createdAt: '2026-03-20T13:00:00Z' };
+  const rows = addNotices(readInbox('one'), loginNotices([prior]));
+  const old = { ...rows[1], read: true, hidden: true };
+  const poll = loginNotices([session, current]);
+  const next = addNotices([rows[0], old], poll);
+  expect(next.filter((n) => n.at === old.at)).toEqual([{ ...old, kind: 'login' }]);
+  expect(addNotices(next, poll)).toBe(next);
+  expect(addNotices([rows[0], old, poll[0]], poll)).toEqual(next);
+});
+
+it('различает два одновременных входа с одинаковым временем', () => {
+  const poll = loginNotices([session, { ...session, id: 'current', isCurrent: true }]);
+  const rows = addNotices(readInbox('one'), poll);
+  expect(rows).toHaveLength(3);
+  expect(addNotices(rows, poll)).toBe(rows);
+});
