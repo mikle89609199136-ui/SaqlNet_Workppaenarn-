@@ -110,3 +110,20 @@ it('при повреждённой записи и длинной истори�
   expect(rows.filter((n) => n.kind === 'welcome')).toHaveLength(1);
   expect(addNotices(rows, logins)).toBe(rows);
 });
+
+it('не возвращает удалённое обновление после вытеснения из истории и перезагрузки', () => {
+  const update: Notice = { kind: 'update', build: 'b1', version: '1', at: 10, read: false };
+  const events = Array.from({ length: 50 }, (_, i): Notice => ({
+    kind: 'login',
+    at: 100 + i,
+    read: true,
+  }));
+  const rows = addNotices(readInbox('one'), [{ ...update, hidden: true, read: true }, ...events]);
+  saveInbox('one', rows);
+  const restored = readInbox('one');
+  const next = addNotices(restored, [{ ...update, at: 200 }]);
+  expect(next).toBe(restored);
+  expect(next.some((n) => n.kind === 'update' && !n.hidden)).toBe(false);
+  const newer = addNotices(next, [{ ...update, build: 'b2', at: 300 }]);
+  expect(newer.at(-1)).toMatchObject({ build: 'b2', read: false });
+});

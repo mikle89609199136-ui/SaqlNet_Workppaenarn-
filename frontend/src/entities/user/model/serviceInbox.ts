@@ -73,9 +73,19 @@ export function addNotices(rows: Notice[], incoming: Notice[]) {
   }
   if (next.length === rows.length) return rows;
   next.sort((a, b) => Number(b.kind === 'welcome') - Number(a.kind === 'welcome') || a.at - b.at);
+  // The provider polls the current build with a fresh timestamp. Keep one
+  // hidden marker after eviction so it cannot reappear as an unread update.
+  const latestUpdate = next.findLast((item) => item.kind === 'update');
   const kept = next.filter(
     (item, index) => item.kind === 'welcome' || item.pinned || index >= next.length - 50
   );
+  if (latestUpdate && !kept.includes(latestUpdate)) {
+    kept.splice(
+      1,
+      0,
+      latestUpdate.hidden ? latestUpdate : { ...latestUpdate, hidden: true, read: true }
+    );
+  }
   return kept.length === rows.length && kept.every((item, i) => item === rows[i]) ? rows : kept;
 }
 

@@ -194,12 +194,15 @@ describe('ChatsPage', () => {
 
   describe('правая панель (#818)', () => {
     function setReducedMotion(reduce: boolean) {
-      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-        matches: reduce && query.includes('reduced-motion'),
-        media: query,
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-      })) as never;
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn().mockImplementation((query: string) => ({
+          matches: reduce && query.includes('reduced-motion'),
+          media: query,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        }))
+      );
     }
 
     function renderPage() {
@@ -214,7 +217,10 @@ describe('ChatsPage', () => {
     }
 
     beforeEach(() => vi.useFakeTimers());
-    afterEach(() => vi.useRealTimers());
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    });
 
     it('выезжает при открытии профиля и уезжает с анимацией', () => {
       setReducedMotion(false);

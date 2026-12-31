@@ -38,21 +38,19 @@ func (s *Service) ClearPrivateHistory(ctx context.Context, userID, chatID, throu
 		return err
 	}
 	if through != "" {
-		var found bool
-		err = tx.QueryRowContext(ctx, `
-			WITH boundary AS (
-				SELECT created_at FROM messages.messages WHERE id = $3 AND chat_id = $2
-			), hidden AS (
-				INSERT INTO messages.hidden_messages (user_id, message_id)
-				SELECT $1, m.id FROM messages.messages m, boundary b
-				WHERE m.chat_id = $2 AND m.deleted_at IS NULL AND m.created_at <= b.created_at
-				ON CONFLICT DO NOTHING
-			)
-			SELECT EXISTS (SELECT 1 FROM boundary)`, userID, chatID, through).Scan(&found)
+		result, err := tx.ExecContext(ctx, `
+			INSERT INTO chats.user_chat_settings AS cs (user_id, chat_id, cleared_through)
+			SELECT $1, chat_id, created_at FROM messages.messages WHERE id = $3 AND chat_id = $2
+			ON CONFLICT (user_id, chat_id) DO UPDATE
+			SET cleared_through = GREATEST(cs.cleared_through, EXCLUDED.cleared_through)`, userID, chatID, through)
 		if err != nil {
 			return err
 		}
-		if !found {
+		n, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return ErrNotFound
 		}
 	}

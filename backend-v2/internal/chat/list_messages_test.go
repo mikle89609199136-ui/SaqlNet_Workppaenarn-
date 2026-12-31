@@ -34,7 +34,9 @@ LEFT JOIN auth.users au ON au.id = m.sender_id
 LEFT JOIN users.profiles up ON up.user_id = m.sender_id
 LEFT JOIN messages.pins p ON p.message_id = m.id
 WHERE m.chat_id = $1 AND m.deleted_at IS NULL
-  AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $4)
+  AND (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $4)
+    AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+                WHERE hist.user_id = $4 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at))
 ORDER BY m.created_at DESC
 LIMIT $2 OFFSET $3
 ) recent_messages

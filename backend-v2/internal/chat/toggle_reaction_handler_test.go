@@ -33,7 +33,9 @@ func TestHandler_ToggleReaction_ErrorScenarios(t *testing.T) {
 			setupMocks: func(mock sqlmock.Sqlmock, messageID, userID, _ string) {
 				mock.ExpectBegin()
 				mock.ExpectQuery(regexp.QuoteMeta(
-					`SELECT m.chat_id::text FROM messages.messages m WHERE m.id = $1 AND m.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $2)`,
+					`SELECT m.chat_id::text FROM messages.messages m WHERE m.id = $1 AND m.deleted_at IS NULL AND (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $2)
+					  AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+					              WHERE hist.user_id = $2 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at))`,
 				)).WithArgs(messageID, userID).WillReturnError(sql.ErrNoRows)
 				mock.ExpectRollback()
 			},
@@ -47,7 +49,9 @@ func TestHandler_ToggleReaction_ErrorScenarios(t *testing.T) {
 			setupMocks: func(mock sqlmock.Sqlmock, messageID, userID, chatID string) {
 				mock.ExpectBegin()
 				mock.ExpectQuery(regexp.QuoteMeta(
-					`SELECT m.chat_id::text FROM messages.messages m WHERE m.id = $1 AND m.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $2)`,
+					`SELECT m.chat_id::text FROM messages.messages m WHERE m.id = $1 AND m.deleted_at IS NULL AND (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $2)
+					  AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+					              WHERE hist.user_id = $2 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at))`,
 				)).WithArgs(messageID, userID).WillReturnRows(sqlmock.NewRows([]string{"chat_id"}).AddRow(chatID))
 				mock.ExpectQuery(regexp.QuoteMeta(
 					`SELECT EXISTS(SELECT 1 FROM chats.members WHERE user_id = $1 AND chat_id = $2)`,
@@ -121,7 +125,9 @@ func TestHandler_ToggleReaction_TransactionErrorRollback(t *testing.T) {
 
 	mock.ExpectBegin()
 	mock.ExpectQuery(regexp.QuoteMeta(
-		`SELECT m.chat_id::text FROM messages.messages m WHERE m.id = $1 AND m.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $2)`,
+		`SELECT m.chat_id::text FROM messages.messages m WHERE m.id = $1 AND m.deleted_at IS NULL AND (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $2)
+		  AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+		              WHERE hist.user_id = $2 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at))`,
 	)).WithArgs(messageID, userID).WillReturnRows(sqlmock.NewRows([]string{"chat_id"}).AddRow(chatID))
 	mock.ExpectQuery(regexp.QuoteMeta(
 		`SELECT EXISTS(SELECT 1 FROM chats.members WHERE user_id = $1 AND chat_id = $2)`,

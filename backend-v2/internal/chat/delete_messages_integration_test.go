@@ -48,6 +48,15 @@ func TestClearPrivateHistory(t *testing.T) {
  AND NOT is_archived AND archived_at IS NULL FROM chats.user_chat_settings
  WHERE user_id = $1 AND chat_id = $2`, me, id).Scan(&reset))
 	require.True(t, reset)
+	// Retrying an older confirmation must never bring messages back.
+	require.NoError(t, s.ClearPrivateHistory(ctx, me, id, boundary, false))
+	var hidden int
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM messages.hidden_messages WHERE user_id = $1`, me).Scan(&hidden))
+	require.Zero(t, hidden)
+	cleared, err := s.Get(ctx, me, id)
+	require.NoError(t, err)
+	require.Nil(t, cleared.LastMessage)
+	require.Zero(t, cleared.UnreadCount)
 	mine, err = s.ListMessages(ctx, me, id, 50, 0)
 	require.NoError(t, err)
 	require.Empty(t, mine)
