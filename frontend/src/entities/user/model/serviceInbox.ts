@@ -64,8 +64,8 @@ export function saveInbox(owner: string, rows: Notice[]) {
 }
 
 export function addNotices(rows: Notice[], incoming: Notice[]) {
-  // A session can stop being current without a new login. Only reconcile
-  // unambiguous timestamps. Two active sessions can share a millisecond.
+  // При смене текущего сеанса обновляем прежнюю запись о входе.
+  // Два сеанса могут начаться в одну миллисекунду, их не объединяем.
   const roles = new Map<number, 'login' | 'ownLogin' | null>();
   for (const item of incoming) {
     if (item.kind !== 'login' && item.kind !== 'ownLogin') continue;
@@ -88,8 +88,8 @@ export function addNotices(rows: Notice[], incoming: Notice[]) {
   }
   if (next.length === rows.length && next.every((item, i) => item === rows[i])) return rows;
   next.sort((a, b) => Number(b.kind === 'welcome') - Number(a.kind === 'welcome') || a.at - b.at);
-  // The provider polls the current build with a fresh timestamp. Keep one
-  // hidden marker after eviction so it cannot reappear as an unread update.
+  // При каждом опросе сборка получает новую метку времени. Сохраняем
+  // скрытую запись, чтобы обновление не появилось снова как непрочитанное.
   const latestUpdate = next.findLast((item) => item.kind === 'update');
   const kept = next.filter(
     (item, index) => item.kind === 'welcome' || item.pinned || index >= next.length - 50

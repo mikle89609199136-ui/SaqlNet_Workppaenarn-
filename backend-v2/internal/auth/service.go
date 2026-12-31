@@ -532,9 +532,9 @@ func (s *Service) Sessions(ctx context.Context, userID, currentToken string) ([]
 	if currentToken != "" {
 		currentTokenHash = authctx.TokenHash(currentToken)
 	}
-	// Keep the active device list and the login history in the same snapshot.
-	// Only the caller's row carries timestamps. No metadata of closed sessions
-	// is returned, even for logins that ended between two polls.
+	// Активные устройства и историю входов читаем из одного снимка.
+	// Только текущий сеанс получает время входов, включая завершённые
+	// между опросами сеансы, без данных этих устройств.
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT s.id::text, s.device_name, s.device_type, s.ip_address, s.last_active, s.created_at, s.location, s.user_agent,
 			COALESCE(s.access_token_hash = $2, FALSE) AS is_current,

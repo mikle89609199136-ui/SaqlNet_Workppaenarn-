@@ -54,7 +54,7 @@ func TestClearPrivateHistory(t *testing.T) {
  AND NOT is_archived AND archived_at IS NULL FROM chats.user_chat_settings
  WHERE user_id = $1 AND chat_id = $2`, me, id).Scan(&reset))
 	require.True(t, reset)
-	// Retrying an older confirmation must never bring messages back.
+	// Повтор старого запроса не должен возвращать скрытые сообщения.
 	require.NoError(t, s.ClearPrivateHistory(ctx, me, id, boundary, false))
 	var hidden int
 	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM messages.hidden_messages WHERE user_id = $1`, me).Scan(&hidden))
@@ -70,6 +70,19 @@ func TestClearPrivateHistory(t *testing.T) {
 	theirs, err := s.ListMessages(ctx, peer, id, 50, 0)
 	require.NoError(t, err)
 	require.Len(t, theirs, 3)
+
+	// На втором устройстве открыто подтверждение со старой границей.
+	latest := send(peer)
+	require.NoError(t, s.ClearPrivateHistory(ctx, me, id, latest, false))
+	require.NoError(t, s.SetFlag(ctx, me, id, "pin", true))
+	require.NoError(t, s.SetFlag(ctx, me, id, "archive", true))
+	require.NoError(t, s.ClearPrivateHistory(ctx, me, id, newer, true))
+	removed, err := s.Get(ctx, me, id)
+	require.NoError(t, err)
+	require.False(t, removed.KeepEmpty)
+	require.False(t, removed.IsPinned)
+	require.False(t, removed.IsArchived)
+	require.Nil(t, removed.LastMessage)
 }
 
 // Удаление у себя и у всех на настоящей схеме (#840).

@@ -471,7 +471,7 @@
   "loginSubtitle": "Sign in to your account",
   "ls.all": "All",
   "ls.clear": "Clear history",
-  "ls.clearText": "Only your history with “{{name}}” will be cleared. The chat will stay in the list on this device. This cannot be undone.",
+  "ls.clearText": "Only your history with “{{name}}” will be cleared. The chat will stay in your chat list on all your devices. This cannot be undone.",
   "ls.count": "Selected chats: {{count}}",
   "ls.create": "Create",
   "ls.deleteFolder": "Delete folder",

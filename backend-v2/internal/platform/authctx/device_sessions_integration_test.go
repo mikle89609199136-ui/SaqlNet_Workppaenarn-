@@ -100,8 +100,8 @@ func TestCanonicalSessionsAcrossDeviceAPIs(t *testing.T) {
 	after, err := users.Devices(t.Context(), owner, first)
 	require.NoError(t, err)
 	require.Equal(t, before[:1], after, "revoking another session must preserve the caller's entire metadata")
-	// A browser polling for the first time after revocation still sees the
-	// login time, but the ended device is not in the active list.
+	// При первом опросе после завершения сеанса видно время входа,
+	// но самого устройства в списке активных уже нет.
 	current, err := service.Sessions(t.Context(), owner, first)
 	require.NoError(t, err)
 	require.Len(t, current, 1)

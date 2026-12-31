@@ -13,9 +13,9 @@ import (
 // сколько отправляется пачкой (#809) и сколько можно выбрать.
 const MaxDeleteBatch = 100
 
-// ClearPrivateHistory hides messages for the requesting member only. The
-// boundary comes from the preview shown when confirmation was requested.
-// Later messages must survive, even when the request is retried.
+// ClearPrivateHistory скрывает историю только у вызвавшего участника.
+// Граница фиксируется при открытии подтверждения, чтобы повторный запрос
+// не затронул сообщения, пришедшие позже.
 func (s *Service) ClearPrivateHistory(ctx context.Context, userID, chatID, through string, remove bool) error {
 	if validate.Var(chatID, "required,uuid") != nil || (through == "" && !remove) ||
 		(through != "" && validate.Var(through, "uuid") != nil) {
@@ -56,10 +56,14 @@ func (s *Service) ClearPrivateHistory(ctx context.Context, userID, chatID, throu
 			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM messages.messages WHERE id = $1 AND chat_id = $2)`, through, chatID).Scan(&exists); err != nil {
 				return err
 			}
-			if exists {
+			if !exists {
+				return ErrNotFound
+			}
+			// Другое устройство уже очистило историю дальше. Удаление из списка
+			// всё равно нужно выполнить, не сдвигая границу назад.
+			if !remove {
 				return nil
 			}
-			return ErrNotFound
 		}
 	}
 	if remove {
