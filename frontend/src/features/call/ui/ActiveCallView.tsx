@@ -249,7 +249,7 @@ export function ActiveCallView({
           <video
             aria-label={t('call.remoteVideo', 'Видео собеседника')}
             autoPlay
-            className="absolute inset-0 size-full object-cover"
+            className="absolute inset-0 size-full object-contain"
             muted
             playsInline
             ref={remoteVideoRef}
