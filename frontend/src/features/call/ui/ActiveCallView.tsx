@@ -4,6 +4,7 @@ import { Banner, Icon, NotoEmoji } from '@/shared/ui';
 import { cn } from '@/shared/lib';
 import type { IActiveCall, IMediaError, TCallConnectionState, TFacingMode } from '../model/types';
 import { useInCallStage } from '../model/callStage';
+import type { useScreenShare } from '../model/useScreenShare';
 import { CallButton } from './CallButton';
 import { CallSurface } from './CallSurface';
 import { RingingAvatar } from './RingingAvatar';
@@ -23,6 +24,7 @@ export interface IActiveCallViewProps {
   verificationEmojis?: string[] | null;
   onToggleAudio: () => void;
   onToggleVideo: () => void;
+  screenShare?: ReturnType<typeof useScreenShare>;
   onSwitchCamera?: () => void;
   onMinimize: () => void;
   onEndCall: () => void;
@@ -42,6 +44,7 @@ export function ActiveCallView({
   verificationEmojis,
   onToggleAudio,
   onToggleVideo,
+  screenShare,
   onSwitchCamera,
   onMinimize,
   onEndCall,
@@ -51,7 +54,8 @@ export function ActiveCallView({
   const dialogRef = useRef<HTMLDivElement>(null);
   const inStage = useInCallStage();
   const localVideoRef = useRef<HTMLVideoElement>(null);
-  const isCameraOn = isVideoEnabled && !!localStream?.getVideoTracks().length;
+  const isCameraOn =
+    !screenShare?.sharing && isVideoEnabled && !!localStream?.getVideoTracks().length;
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const [, setTrackUpdate] = useState(0);
   const currentVerificationKey =
@@ -183,14 +187,23 @@ export function ActiveCallView({
       setTrackUpdate((v) => v + 1);
     };
 
-    const tracks = [...remoteStream.getVideoTracks(), ...remoteStream.getAudioTracks()];
-    tracks.forEach((track) => {
+    const tracks = new Set<MediaStreamTrack>();
+    const watch = (track: MediaStreamTrack) => {
+      tracks.add(track);
       track.addEventListener('mute', onTrackChange);
       track.addEventListener('unmute', onTrackChange);
       track.addEventListener('ended', onTrackChange);
-    });
-
+    };
+    const onAdd = (event: MediaStreamTrackEvent) => {
+      watch(event.track);
+      onTrackChange();
+    };
+    remoteStream.addEventListener?.('addtrack', onAdd);
+    remoteStream.addEventListener?.('removetrack', onTrackChange);
+    [...remoteStream.getVideoTracks(), ...remoteStream.getAudioTracks()].forEach(watch);
     return () => {
+      remoteStream.removeEventListener?.('addtrack', onAdd);
+      remoteStream.removeEventListener?.('removetrack', onTrackChange);
       tracks.forEach((track) => {
         track.removeEventListener('mute', onTrackChange);
         track.removeEventListener('unmute', onTrackChange);
@@ -231,8 +244,13 @@ export function ActiveCallView({
     activeCall.peerName || activeCall.title || t('call.defaultUser', 'Пользователь');
 
   const isVideo = activeCall.kind === 'video';
-  const showRemoteVideo = isVideo && remoteVideoActive;
-  const showSwitchCamera = isVideo && isCameraOn && availableCamerasCount > 1 && onSwitchCamera;
+  const showRemoteVideo = remoteVideoActive;
+  const sharing = screenShare?.sharing;
+  const shareLabel = sharing
+    ? t('call.screen.stop', 'Остановить показ экрана')
+    : t('call.screen.start', 'Показать экран');
+  const showSwitchCamera =
+    !sharing && isVideo && isCameraOn && availableCamerasCount > 1 && onSwitchCamera;
   const glowSeed = showRemoteVideo ? undefined : activeCall.peerId || peerDisplayName;
   const peerMicMutedLabel = t('call.peerMicMuted', 'Собеседник выключил микрофон');
 
@@ -410,7 +428,20 @@ export function ActiveCallView({
             {t('call.micMutedNotice', 'Ваш микрофон выключен')}
           </div>
         )}
-        <div className="flex items-start justify-center gap-5">
+        {sharing && (
+          <div
+            role="status"
+            className="rounded-pill bg-scrim-control px-3 py-1 text-sm text-on-scrim"
+          >
+            {t('call.screen.active', 'Вы показываете экран')}
+          </div>
+        )}
+        {screenShare?.failed && (
+          <div role="alert" className="rounded-xl bg-scrim-control px-3 py-1 text-sm text-on-scrim">
+            {t('call.screen.failed', 'Не удалось показать экран. Попробуйте ещё раз.')}
+          </div>
+        )}
+        <div className="flex flex-wrap items-start justify-center gap-2 sm:gap-5">
           <CallButton
             aria-label={
               isAudioEnabled
@@ -423,7 +454,7 @@ export function ActiveCallView({
             onClick={onToggleAudio}
             tone={isAudioEnabled ? 'control' : 'active'}
           />
-          {isVideo && (
+          {isVideo && !sharing && (
             <CallButton
               aria-label={
                 isCameraOn
@@ -435,6 +466,20 @@ export function ActiveCallView({
               icon={isCameraOn ? 'video' : 'videoOff'}
               onClick={onToggleVideo}
               tone={isCameraOn ? 'active' : 'control'}
+            />
+          )}
+          {screenShare && (sharing || (screenShare.start && connectionState === 'connected')) && (
+            <CallButton
+              icon="monitor"
+              aria-label={shareLabel}
+              title={shareLabel}
+              aria-pressed={sharing}
+              caption={
+                sharing ? t('call.screen.stopShort', 'Стоп') : t('call.screen.caption', 'Экран')
+              }
+              disabled={screenShare.pending && !sharing}
+              tone={sharing ? 'reject' : 'control'}
+              onClick={sharing ? screenShare.stop : screenShare.start}
             />
           )}
           {showSwitchCamera && (

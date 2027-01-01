@@ -362,7 +362,12 @@ export class PeerConnectionManager {
     const senders = pc.getSenders();
     let sender = senders.find((s) => s.track && s.track.kind === kind);
 
-    if (!sender && pc.getTransceivers) {
+    // После показа в аудиозвонке убираем видео из согласованного потока.
+    if (kind === 'video' && !newTrack) {
+      if (sender) pc.removeTrack(sender);
+      return;
+    }
+    if (!sender && kind !== 'video' && pc.getTransceivers) {
       const transceiver = pc
         .getTransceivers()
         .find((t) => t.sender.track?.kind === kind || t.receiver?.track?.kind === kind);

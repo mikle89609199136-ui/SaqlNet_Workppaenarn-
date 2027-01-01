@@ -1,4 +1,10 @@
 {
+  "call.screen.start": "Показать экран",
+  "call.screen.stop": "Остановить показ экрана",
+  "call.screen.active": "Вы показываете экран",
+  "call.screen.failed": "Не удалось показать экран. Попробуйте ещё раз.",
+  "call.screen.stopShort": "Стоп",
+  "call.screen.caption": "Экран",
   "action.translate": "Перевести",
   "actionFailed": "Не получилось",
   "addPhotoName": "Добавьте фото и введите своё имя",
