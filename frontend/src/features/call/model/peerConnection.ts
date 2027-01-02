@@ -1,5 +1,5 @@
 import type { WebSocketClient } from '@/services/WebSocketClient';
-import { services } from '@/services/serviceContainer';
+import { getRoomIce } from './callIce';
 import { sendCallAnswer, sendCallIce, sendCallOffer } from './callSignaling';
 import { computeCallVerificationEmojis } from './callKeyVerification';
 import type { IIceServer } from './types';
@@ -144,7 +144,7 @@ export class PeerConnectionManager {
         // Запрашиваем ICE-серверы из бэкенда, если не переданы явно
         if (!this.options.iceServers || this.options.iceServers.length === 0) {
           try {
-            const iceConfig = await services.callService.getIceServers(this.roomId);
+            const iceConfig = await getRoomIce(this.roomId);
             const rawServers =
               iceConfig?.servers ??
               (iceConfig as unknown as { iceServers?: IIceServer[] })?.iceServers;
@@ -367,12 +367,20 @@ export class PeerConnectionManager {
       if (sender) pc.removeTrack(sender);
       return;
     }
-    if (!sender && kind !== 'video' && pc.getTransceivers) {
+    if (!sender && pc.getTransceivers) {
       const transceiver = pc
         .getTransceivers()
-        .find((t) => t.sender.track?.kind === kind || t.receiver?.track?.kind === kind);
+        .find((t) => t.direction !== 'stopped' && t.receiver?.track?.kind === kind);
       if (transceiver) {
         sender = transceiver.sender;
+        // removeTrack оставляет секцию m=video. Возобновляем отправку в ней же.
+        if (kind === 'video' && newTrack) {
+          if (this.localStream) sender.setStreams(this.localStream);
+          await sender.replaceTrack(newTrack);
+          if (transceiver.direction === 'recvonly') transceiver.direction = 'sendrecv';
+          else if (transceiver.direction === 'inactive') transceiver.direction = 'sendonly';
+          return;
+        }
       }
     }
 

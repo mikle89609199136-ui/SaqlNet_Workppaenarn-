@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"craneapp/backend-v2/internal/platform/config"
@@ -62,7 +63,7 @@ func cloudflareRelays(ctx context.Context, client *http.Client) []IceServer {
 		return nil
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
 		slog.Warn("Cloudflare TURN request failed", "status", resp.StatusCode)
 		return nil
 	}
@@ -92,4 +93,48 @@ func cloudflareRelays(ctx context.Context, client *http.Client) []IceServer {
 		}
 	}
 	return relays
+}
+
+// Разные пользователи не получают общие учётные данные.
+// Блокировку держим только при обращении к карте, не во время запроса к провайдеру.
+type relayCache struct {
+	mu      sync.Mutex
+	entries map[string]relayEntry
+}
+
+type relayEntry struct {
+	servers []IceServer
+	until   time.Time
+}
+
+func (c *relayCache) get(ctx context.Context, userID string, ttl time.Duration, load func() []IceServer) []IceServer {
+	if userID == "" {
+		return load()
+	}
+	c.mu.Lock()
+	entry, ok := c.entries[userID]
+	c.mu.Unlock()
+	if ok && time.Now().Before(entry.until) {
+		return entry.servers
+	}
+	servers := load()
+	if ctx.Err() != nil {
+		return servers
+	}
+	if len(servers) == 0 {
+		ttl = 15 * time.Second
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = make(map[string]relayEntry)
+	}
+	if len(c.entries) >= 1024 {
+		for key := range c.entries {
+			delete(c.entries, key)
+			break
+		}
+	}
+	c.entries[userID] = relayEntry{servers: servers, until: time.Now().Add(ttl)}
+	return servers
 }

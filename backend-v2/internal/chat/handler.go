@@ -20,7 +20,8 @@ import (
 )
 
 type Handler struct {
-	service *Service
+	cloudflare, metered relayCache
+	service             *Service
 }
 
 var validate *validator.Validate
@@ -639,7 +640,7 @@ func (h *Handler) CallRoom(w http.ResponseWriter, r *http.Request) {
 			"callKind": input.CallKind,
 			"hostId":   current.ID,
 		},
-		"iceServers":      getIceServers(r.Context()),
+		"iceServers":      h.getIceServers(r.Context()),
 		"maxParticipants": maxCallParticipants,
 	})
 }
@@ -650,16 +651,19 @@ type IceServer struct {
 	Credential string      `json:"credential,omitempty"`
 }
 
-func getIceServers(ctx context.Context) []IceServer {
+func (h *Handler) getIceServers(ctx context.Context) []IceServer {
 	servers := []IceServer{
 		{URLs: "stun:stun.l.google.com:19302"},
 		{URLs: "stun:stun1.l.google.com:19302"},
 		{URLs: "stun:stun2.l.google.com:19302"},
 	}
-	if relays := cloudflareRelays(ctx, http.DefaultClient); len(relays) > 0 {
+	user, _ := authctx.UserFromContext(ctx)
+	if relays := h.cloudflare.get(ctx, user.ID, 5*time.Minute, func() []IceServer {
+		return cloudflareRelays(ctx, http.DefaultClient)
+	}); len(relays) > 0 {
 		return append(servers, relays...)
 	}
-	if metered := fetchMeteredIceServers(); len(metered) > 0 {
+	if metered := h.metered.get(ctx, user.ID, time.Minute, fetchMeteredIceServers); len(metered) > 0 {
 		return metered
 	}
 	if turnURL := config.Value("TURN_URL", ""); turnURL != "" {
@@ -702,7 +706,7 @@ func (h *Handler) IceServers(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, r)
 		return
 	}
-	servers := getIceServers(r.Context())
+	servers := h.getIceServers(r.Context())
 	hasTurn := false
 	for _, s := range servers {
 		if hasRelayURL(s.URLs) {
@@ -740,7 +744,7 @@ func (h *Handler) GetRoom(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"success":         true,
 		"room":            room,
-		"iceServers":      getIceServers(r.Context()),
+		"iceServers":      h.getIceServers(r.Context()),
 		"maxParticipants": maxCallParticipants,
 	})
 }

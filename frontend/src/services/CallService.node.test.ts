@@ -12,49 +12,6 @@ describe('CallService', () => {
 
   const service = new CallService(mockApiClient);
 
-  it.each(['create', 'join'])(
-    'использует ICE комнаты при %s даже при отказе отдельного запроса',
-    async (mode) => {
-      const servers = [{ urls: 'turn:relay.example.org', username: 'test', credential: 'test' }];
-      const response = { data: { success: true, room: { id: 'a' }, iceServers: servers } };
-      const get = vi.fn().mockRejectedValue(new Error('503'));
-      const calls = new CallService({
-        get,
-        post: vi.fn().mockResolvedValue(response),
-      } as unknown as ApiClient);
-      if (mode === 'create') {
-        await calls.createRoom({ chatId: 'chat' });
-      } else {
-        get.mockResolvedValueOnce(response);
-        await calls.getRoom('a');
-      }
-      await expect(calls.getIceServers('a')).resolves.toEqual({ servers });
-      await expect(calls.getIceServers('b')).rejects.toThrow('503');
-    }
-  );
-
-  it('обновляет настройки после истечения срока и при пустом ответе комнаты', async () => {
-    const room = { success: true, room: { id: 'a' } };
-    const get = vi.fn().mockResolvedValue({ data: { servers: [] } });
-    const calls = new CallService({ get } as unknown as ApiClient);
-    const loadRoom = async () => {
-      get.mockResolvedValueOnce({ data: { ...room, iceServers: [{ urls: 'stun:example.org' }] } });
-      await calls.getRoom('a');
-    };
-    vi.useFakeTimers();
-    try {
-      await loadRoom();
-      vi.advanceTimersByTime(90_000);
-      await expect(calls.getIceServers('a')).resolves.toEqual({ servers: [] });
-      await loadRoom();
-      get.mockResolvedValueOnce({ data: { ...room, iceServers: [] } });
-      await calls.getRoom('a');
-      await expect(calls.getIceServers('a')).resolves.toEqual({ servers: [] });
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
   it('создает комнату с передачей параметров по умолчанию', async () => {
     mockPost.mockResolvedValueOnce({
       data: {

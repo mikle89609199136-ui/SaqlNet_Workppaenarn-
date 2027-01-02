@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 type iceTransport func(*http.Request) (*http.Response, error)
@@ -24,6 +25,7 @@ func TestCloudflareRelays(t *testing.T) {
 		want   int
 	}{
 		{"udp and tls", 200, `{"iceServers":[{"urls":["stun:stun.cloudflare.com:3478"]},{"username":"tmp","credential":"short","urls":["turn:turn.cloudflare.com:3478?transport=udp","turns:turn.cloudflare.com:443?transport=tcp","turn:other:3478"]}]}`, 1},
+		{"created", 201, `{"iceServers":[{"urls":["stun:stun.cloudflare.com:3478"]},{"username":"tmp","credential":"short","urls":["turn:turn.cloudflare.com:3478?transport=udp","turns:turn.cloudflare.com:443?transport=tcp","turn:other:3478"]}]}`, 1},
 		{"no credentials", 200, `{"iceServers":[{"urls":["turn:turn.cloudflare.com:3478?transport=udp"]}]}`, 0},
 		{"bad json", 200, "{", 0},
 		{"unavailable", 503, "{}", 0},
@@ -75,5 +77,42 @@ func TestIceServersFallback(t *testing.T) {
 	}
 	if !hasRelayURL([]any{"stun:a", "turns:b"}) || !hasRelayURL([]string{"turn:c"}) || hasRelayURL([]any{"stun:d"}) {
 		t.Error("wrong relay detection")
+	}
+}
+
+func TestRelayCache(t *testing.T) {
+	for _, success := range []bool{false, true} {
+		var cache relayCache
+		calls := 0
+		load := func() []IceServer {
+			calls++
+			if !success {
+				return nil
+			}
+			return []IceServer{{Username: "temporary"}}
+		}
+		ctx := context.Background()
+		for _, id := range []string{"a", "a", "b"} {
+			if (len(cache.get(ctx, id, time.Minute, load)) > 0) != success {
+				t.Fatal("unexpected result")
+			}
+		}
+		if calls != 2 {
+			t.Fatalf("expected one request per user, got %d", calls)
+		}
+		if !success && time.Until(cache.entries["a"].until) > 15*time.Second {
+			t.Fatal("failure cached for too long")
+		}
+		cache.entries["a"] = relayEntry{}
+		cache.get(ctx, "a", time.Minute, load)
+		if calls != 3 {
+			t.Fatal("expired entry reused")
+		}
+		cancelled, cancel := context.WithCancel(ctx)
+		cancel()
+		cache.get(cancelled, "c", time.Minute, load)
+		if _, ok := cache.entries["c"]; ok {
+			t.Fatal("cancelled request cached")
+		}
 	}
 }
