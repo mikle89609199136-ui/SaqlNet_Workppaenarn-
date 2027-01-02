@@ -27,6 +27,7 @@ export interface ILastMessageDto {
 }
 
 export interface IChatDto {
+  keepEmpty?: boolean;
   hideNotificationPreview?: boolean;
   id: string;
   type: TChatType;
@@ -72,8 +73,7 @@ export interface IChatDto {
   /** Будущий UTC-срок mute; отсутствует при бессрочном mute или isMuted=false. */
   mutedUntil?: string;
   /**
-   * Отмечен непрочитанным вручную — пустой кружок вместо числа. Функции
-   * пока нет, строка к ней готова (#819).
+   * Отмечен непрочитанным вручную — пустой кружок вместо числа.
    */
   isMarkedUnread?: boolean;
 }

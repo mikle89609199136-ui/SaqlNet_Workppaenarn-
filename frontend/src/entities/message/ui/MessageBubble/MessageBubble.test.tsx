@@ -1,3 +1,4 @@
+import type { IMediaItem } from '../../model/types';
 import { makeMessage } from '@/test/fixtures';
 import { testI18n } from '@/test/harness/i18n';
 import { act, fireEvent, render, screen } from '@testing-library/react';
@@ -31,6 +32,56 @@ describe('MessageBubble', () => {
 
     expect(screen.getByText('исходное сообщение')).toBeInTheDocument();
     expect(screen.getByText('ответ')).toBeInTheDocument();
+  });
+
+  it('загружает фото для цитаты без показа исходного сообщения и не подставляет зашифрованный URL', () => {
+    const photo = {
+      ...makeMessage({ id: 'photo', type: 'image' }),
+      metadata: {
+        mediaUrl: '/api/v2/media/photo',
+        mediaEncrypted: true,
+        mediaType: 'image' as const,
+        fileName: 'photo.jpg',
+        isEncrypted: true,
+        sizeBytes: 123,
+        mediaEncryption: {
+          version: 1,
+          encrypted: true,
+          algorithm: 'test',
+          iv: '',
+          ciphertext: '',
+          mimeType: 'image/jpeg',
+          sizeBytes: 123,
+        },
+      },
+      mediaPending: true,
+      mediaUrl: null,
+    };
+    const onRetryMedia = vi.fn();
+    const props = {
+      currentUserId: 'user-1',
+      message: makeMessage({ replyTo: photo.id }),
+      onOpenImage: vi.fn(),
+      onReact: vi.fn(),
+      onSelection: vi.fn(),
+      onRetryMedia,
+      translations: {},
+    };
+    const preview = (repliedMessage: IMediaItem) => (
+      <I18nextProvider i18n={testI18n}>
+        <MessageBubble {...props} repliedMessage={repliedMessage} />
+      </I18nextProvider>
+    );
+    const { container, rerender } = render(preview(photo));
+    expect(container.querySelector('img[src="/api/v2/media/photo"]')).toBeNull();
+    expect(onRetryMedia).toHaveBeenCalledWith(photo);
+
+    rerender(preview({ ...photo, mediaPending: false, mediaUnavailable: true }));
+    expect(container.querySelector('img[src="/api/v2/media/photo"]')).toBeNull();
+
+    rerender(preview({ ...photo, mediaPending: false, mediaUrl: 'blob:decoded' }));
+    expect(container.querySelector('img[src="blob:decoded"]')).toBeInTheDocument();
+    expect(onRetryMedia).toHaveBeenCalledTimes(1);
   });
 
   it('обходится без истории чата: ни кеша запросов, ни маршрутизатора', () => {

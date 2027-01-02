@@ -1,3 +1,4 @@
+import { ReadyImage } from '@/shared/ui/ReadyImage';
 import { isReencodableImage } from '@/shared/lib/utils/encodeImage';
 import { Icon } from '@/shared/ui';
 import { cn, formatFileSize, useObjectUrl } from '@/shared/lib';
@@ -51,7 +52,7 @@ function AttachmentTile({ attachment, onRemove, onEdit, onOpenImage }: ItemProps
           onClick={() => onOpenImage?.(previewUrl)}
           type="button"
         >
-          <img alt="" className="size-full object-cover" src={previewUrl} />
+          <ReadyImage alt="" className="size-full object-cover" src={previewUrl} />
         </button>
       ) : (
         <div className="flex h-18 w-55 items-center gap-2.5 rounded-button bg-sheet-2 pr-7.5 pl-2.5">

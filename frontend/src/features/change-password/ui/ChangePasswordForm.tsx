@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Button, Input, showToast } from '@/shared/ui';
 import { PasswordRequirements } from '@/shared/ui';
+import { recordPasswordChange, settingsSession, isSettingsSession } from '@/entities/user';
 import { services } from '@/services/serviceContainer';
 import { createPasswordFormSchema, type TPasswordForm } from '../model/passwordSchema';
 
@@ -32,7 +33,9 @@ export function ChangePasswordForm({ onBack }: Props) {
 
   async function submit(values: TPasswordForm) {
     try {
+      const session = settingsSession();
       await services.authService.changePassword(values.currentPassword, values.newPassword);
+      if (session.ownerId && isSettingsSession(session)) recordPasswordChange(session.ownerId);
       showToast('success', t('toast.passwordChanged', 'Пароль изменён'));
       onBack();
     } catch (error) {

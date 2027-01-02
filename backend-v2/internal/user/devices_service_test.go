@@ -63,8 +63,8 @@ func TestDevices_ReturnsCanonicalMetadata(t *testing.T) {
 	mock.ExpectQuery(`SELECT s.id::text.*FROM auth.sessions s`).
 		WithArgs("user-id", authctx.TokenHash("caller-token")).
 		WillReturnRows(deviceRows().
-			AddRow("session-2", "Renamed Device", "mobile", "IP B", active, created, "Unknown", "audit-agent-1", true).
-			AddRow("session-1", "Device One", "desktop", "IP A", created, created, "Elsewhere", "other-agent", false))
+			AddRow("session-2", "Renamed Device", "mobile", "IP B", active, created, "Unknown", "audit-agent-1", true, "{1700000000123}").
+			AddRow("session-1", "Device One", "desktop", "IP A", created, created, "Elsewhere", "other-agent", false, nil))
 	devices, err := user.NewService(db).Devices(t.Context(), "user-id", "caller-token")
 	require.NoError(t, err)
 	require.Equal(t, []user.Session{
@@ -96,7 +96,7 @@ func TestDevices_ScanError(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	mock.ExpectQuery(`SELECT s.id::text.*FROM auth.sessions s`).
 		WithArgs("user-id", authctx.TokenHash("caller-token")).
-		WillReturnRows(deviceRows().AddRow("session-1", "d", "t", "ip", time.Now(), time.Now(), "loc", "ua", "not-a-bool"))
+		WillReturnRows(deviceRows().AddRow("session-1", "d", "t", "ip", time.Now(), time.Now(), "loc", "ua", "not-a-bool", nil))
 	_, err = user.NewService(db).Devices(t.Context(), "user-id", "caller-token")
 	require.ErrorContains(t, err, "not-a-bool")
 	require.NoError(t, mock.ExpectationsWereMet())
@@ -104,7 +104,7 @@ func TestDevices_ScanError(t *testing.T) {
 
 func deviceRows() *sqlmock.Rows {
 	return sqlmock.NewRows([]string{
-		"id", "device_name", "device_type", "ip_address", "last_active", "created_at", "location", "user_agent", "is_current",
+		"id", "device_name", "device_type", "ip_address", "last_active", "created_at", "location", "user_agent", "is_current", "recent_logins",
 	})
 }
 

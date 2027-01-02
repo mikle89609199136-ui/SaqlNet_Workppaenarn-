@@ -33,15 +33,16 @@ var (
 const tokenIssueMaxAttempts = 3
 
 type Session struct {
-	ID         string    `json:"id"`
-	DeviceName string    `json:"deviceName"`
-	DeviceType string    `json:"deviceType"`
-	IPAddress  string    `json:"ipAddress"`
-	LastActive time.Time `json:"lastActive"`
-	CreatedAt  time.Time `json:"createdAt"`
-	IsCurrent  bool      `json:"isCurrent"`
-	Location   string    `json:"location"`
-	UserAgent  string    `json:"userAgent"`
+	ID                 string    `json:"id"`
+	DeviceName         string    `json:"deviceName"`
+	DeviceType         string    `json:"deviceType"`
+	IPAddress          string    `json:"ipAddress"`
+	LastActive         time.Time `json:"lastActive"`
+	CreatedAt          time.Time `json:"createdAt"`
+	IsCurrent          bool      `json:"isCurrent"`
+	Location           string    `json:"location"`
+	UserAgent          string    `json:"userAgent"`
+	RecentLoginTimesMS []int64   `json:"recentLoginTimesMs,omitempty"`
 }
 
 // SessionMetadata describes the client that receives a newly issued token.
@@ -531,9 +532,20 @@ func (s *Service) Sessions(ctx context.Context, userID, currentToken string) ([]
 	if currentToken != "" {
 		currentTokenHash = authctx.TokenHash(currentToken)
 	}
+	// Активные устройства и историю входов читаем из одного снимка.
+	// Только текущий сеанс получает время входов, включая завершённые
+	// между опросами сеансы, без данных этих устройств.
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT s.id::text, s.device_name, s.device_type, s.ip_address, s.last_active, s.created_at, s.location, s.user_agent,
-			COALESCE(s.access_token_hash = $2, FALSE) AS is_current
+			COALESCE(s.access_token_hash = $2, FALSE) AS is_current,
+			CASE WHEN s.access_token_hash = $2 THEN ARRAY(
+				SELECT FLOOR(EXTRACT(EPOCH FROM h.created_at) * 1000)::bigint
+				FROM auth.sessions h
+				WHERE h.user_id = s.user_id AND h.id <> s.id
+					AND h.access_token_hash IS NOT NULL AND h.created_at >= s.created_at
+				ORDER BY h.created_at DESC, h.id DESC
+				LIMIT 50
+			) END
 		FROM auth.sessions s
 		JOIN auth.users u ON u.id = s.user_id
 		WHERE s.user_id = $1
@@ -557,7 +569,7 @@ func (s *Service) Sessions(ctx context.Context, userID, currentToken string) ([]
 	var sessions []Session
 	for rows.Next() {
 		var s Session
-		if err := rows.Scan(&s.ID, &s.DeviceName, &s.DeviceType, &s.IPAddress, &s.LastActive, &s.CreatedAt, &s.Location, &s.UserAgent, &s.IsCurrent); err != nil {
+		if err := rows.Scan(&s.ID, &s.DeviceName, &s.DeviceType, &s.IPAddress, &s.LastActive, &s.CreatedAt, &s.Location, &s.UserAgent, &s.IsCurrent, pq.Array(&s.RecentLoginTimesMS)); err != nil {
 			return nil, err
 		}
 		sessions = append(sessions, s)

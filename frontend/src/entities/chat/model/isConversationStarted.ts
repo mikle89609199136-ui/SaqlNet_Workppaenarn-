@@ -18,5 +18,5 @@ import type { IChatDto } from './types';
  */
 export function isConversationStarted(chat: IChatDto): boolean {
   // «Избранное» доступно в списке даже до первого сообщения.
-  return chat.type !== 'private' || Boolean(chat.lastMessage);
+  return chat.type !== 'private' || Boolean(chat.lastMessage) || chat.keepEmpty === true;
 }

@@ -8,17 +8,24 @@ import { AppLayout } from './AppLayout';
 
 /** Ширину окна решает `matchMedia`: его и подменяем. */
 function setScreen(mobile: boolean) {
-  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-    matches: mobile,
-    media: query,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    addListener: vi.fn(),
-    removeListener: vi.fn(),
-    dispatchEvent: vi.fn(),
-    onchange: null,
-  })) as never;
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn().mockImplementation((query: string) => ({
+      matches: mobile,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+      onchange: null,
+    }))
+  );
 }
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 function renderLayout() {
   return render(

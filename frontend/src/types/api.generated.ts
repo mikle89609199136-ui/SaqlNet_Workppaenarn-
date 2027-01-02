@@ -1826,6 +1826,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chats/{chatId}/history/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hide private chat history for the caller through the selected message
+         * @description Also resets pin and archive on removal. Omitting throughMessageId is allowed only for removal and hides no messages. The peer is unaffected.
+         */
+        post: operations["clearPrivateHistory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chats/{chatId}/messages/delete": {
         parameters: {
             query?: never;
@@ -3120,6 +3140,8 @@ export interface components {
             createdAt: string;
             /** @description True when this row belongs to the token used for the request. */
             isCurrent: boolean;
+            /** @description On the current session only, latest other logins to this account since this session began, including ended sessions, newest first. Unix milliseconds. */
+            recentLoginTimesMs?: number[];
         };
         AuthSessionsResponse: {
             sessions: components["schemas"]["AuthSession"][];
@@ -4013,6 +4035,8 @@ export interface components {
              * @description Future UTC expiry of the authenticated member's personal mute. Omitted when unmuted, expired or muted indefinitely; isMuted distinguishes those states.
              */
             mutedUntil?: string;
+            /** @description Keep an empty private conversation in this member’s chat list after clearing history. */
+            keepEmpty?: boolean;
             /**
              * @description Hide message text in notifications for the authenticated user in this chat.
              * @default false
@@ -10131,6 +10155,57 @@ export interface operations {
         responses: {
             /** @description Marked read */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    clearPrivateHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chatId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    throughMessageId?: string;
+                    removeFromList: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description History cleared */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Success"];
+                };
+            };
+            /** @description Invalid boundary */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a private chat member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Boundary not in this chat */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

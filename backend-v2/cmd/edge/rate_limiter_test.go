@@ -45,7 +45,7 @@ func TestQRPollingSupportsTwoClientsBehindSameIP(t *testing.T) {
 	}
 }
 
-func TestQRPollMiddlewareKeepsAuthAvailableAndEnforcesGlobal(t *testing.T) {
+func TestPollingMiddlewareKeepsAuthAvailableAndEnforcesGlobal(t *testing.T) {
 	clearRateLimitEnvironment(t)
 	limiters := newLimiterSet(loadRateLimitConfig())
 	for _, limiter := range limiters.groups {
@@ -74,7 +74,13 @@ func TestQRPollMiddlewareKeepsAuthAvailableAndEnforcesGlobal(t *testing.T) {
 	}
 	request(http.MethodGet, "/api/v2/auth/qr-offer/token/status", http.StatusTooManyRequests)
 	request(http.MethodPost, "/api/v2/auth/qr-confirm", http.StatusNoContent)
-	request(http.MethodGet, "/api/v2/auth/sessions", http.StatusNoContent)
+	for i := 0; i < int(limiters.groups[routeGroupSessionPoll].capacity); i++ {
+		request(http.MethodGet, "/api/v2/auth/sessions", http.StatusNoContent)
+	}
+	request(http.MethodGet, "/api/v2/auth/sessions", http.StatusTooManyRequests)
+	request(http.MethodPost, "/api/v2/auth/logout", http.StatusNoContent)
+	request(http.MethodPost, "/api/v2/auth/qr-token", http.StatusNoContent)
+	request(http.MethodPost, "/api/v2/auth/qr-confirm", http.StatusNoContent)
 	request(http.MethodPost, "/api/v2/auth/login", http.StatusNoContent)
 
 	// Даже с токенами QR-группы пустая глобальная корзина отклоняет

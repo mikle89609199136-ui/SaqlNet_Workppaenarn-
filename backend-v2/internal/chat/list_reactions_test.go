@@ -20,7 +20,9 @@ const (
 	listReactionsMessageID = "00000000-0000-0000-0000-000000000013"
 )
 
-const listReactionsMessageQuery = `SELECT m.chat_id::text FROM messages.messages m WHERE m.id = $1 AND m.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $2)`
+const listReactionsMessageQuery = `SELECT m.chat_id::text FROM messages.messages m WHERE m.id = $1 AND m.deleted_at IS NULL AND (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $2)
+  AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+              WHERE hist.user_id = $2 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at))`
 const listReactionsMembershipQuery = `SELECT EXISTS(SELECT 1 FROM chats.members WHERE user_id = $1 AND chat_id = $2)`
 const listReactionsAggregateQuery = `
 		SELECT emoji, COUNT(*) AS cnt, bool_or(user_id = $2) AS my_reaction

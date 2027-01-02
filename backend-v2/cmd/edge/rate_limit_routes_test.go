@@ -36,7 +36,7 @@ func TestClassifyRouteQRPoll(t *testing.T) {
 	}
 }
 
-func TestClassifyRouteLoginRegister(t *testing.T) {
+func TestClassifyRouteAuthAndPrivateHistory(t *testing.T) {
 	tests := []struct {
 		name   string
 		method string
@@ -59,8 +59,11 @@ func TestClassifyRouteLoginRegister(t *testing.T) {
 			name:   "sessions",
 			method: http.MethodGet,
 			path:   "/api/v2/auth/sessions",
-			want:   routeGroupOtherAuth,
+			want:   routeGroupSessionPoll,
 		},
+		{name: "revoke session", method: http.MethodDelete, path: "/api/v2/auth/sessions/id", want: routeGroupOtherAuth},
+		{name: "clear history", method: http.MethodPost, path: "/api/v2/chats/id/history/clear", want: routeGroupMessageWrite},
+		{name: "wrong method for history", method: http.MethodGet, path: "/api/v2/chats/id/history/clear", want: routeGroupOtherAPI},
 	}
 
 	for _, tt := range tests {

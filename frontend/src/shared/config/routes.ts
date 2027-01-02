@@ -3,6 +3,7 @@ export const REACT_ROUTES = {
   LOGIN: '/login',
   REGISTER: 'register',
   CHATS: '/chats',
+  SERVICE: '/chats/craneapp',
   CHAT_BY_ID: '/chats/:chatId',
   SETTINGS: '/settings',
   /* Подтверждение входа нового устройства по QR: сюда ведёт ссылка из кода. */
@@ -66,6 +67,7 @@ class Routes {
   HOME = '/';
 
   CHATS = '/chats';
+  SERVICE = REACT_ROUTES.SERVICE;
   CHAT_BY_ID = (chatId: string) => `/chats/${encodeURIComponent(chatId)}`;
 
   SETTINGS = '/settings';

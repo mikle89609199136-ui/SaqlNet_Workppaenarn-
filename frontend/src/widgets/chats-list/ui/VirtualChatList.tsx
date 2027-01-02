@@ -1,14 +1,17 @@
-import type { IChatDto } from '@/types';
 import type { ReactNode, RefObject } from 'react';
 import { useVirtualChatRows } from '../model/useVirtualChatRows';
 
-interface Props {
-  chats: IChatDto[];
+interface Props<T extends { id: string }> {
+  chats: T[];
   scrollRef: RefObject<HTMLElement | null>;
-  renderRow: (chat: IChatDto) => ReactNode;
+  renderRow: (chat: T) => ReactNode;
 }
 
-export function VirtualChatList({ chats, scrollRef, renderRow }: Props) {
+export function VirtualChatList<T extends { id: string }>({
+  chats,
+  scrollRef,
+  renderRow,
+}: Props<T>) {
   const { listRef, measureRow, rows, totalHeight } = useVirtualChatRows({ chats, scrollRef });
 
   return (

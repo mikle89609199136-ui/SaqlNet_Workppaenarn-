@@ -42,6 +42,7 @@ export const API_ENDPOINTS = {
   CHAT_NOTIFICATION_SETTINGS: (chatId: string) => `/chats/${chatId}/notification-settings`,
   CHAT_ARCHIVE: (chatId: string) => `/chats/${chatId}/archive`,
   CHAT_READ: (chatId: string) => `/chats/${chatId}/read`,
+  CHAT_CLEAR_HISTORY: (chatId: string) => `/chats/${chatId}/history/clear`,
   /** Удаление выбранных сообщений у всех или у себя (#840). */
   CHAT_MESSAGES_DELETE: (chatId: string) => `/chats/${chatId}/messages/delete`,
 

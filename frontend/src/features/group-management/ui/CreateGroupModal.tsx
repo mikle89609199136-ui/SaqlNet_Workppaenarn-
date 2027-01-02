@@ -1,3 +1,4 @@
+import { ReadyImage } from '@/shared/ui/ReadyImage';
 import { downscaleImage, useDebounce } from '@/shared/lib';
 import { chatKeys, chatsQuery } from '@/entities/chat';
 import { useProfileStore } from '@/entities/user';
@@ -169,7 +170,7 @@ export function CreateGroupModal({ onClose }: Props) {
             type="button"
           >
             {avatarUrl ? (
-              <img alt="" className="size-full object-cover" src={avatarUrl} />
+              <ReadyImage alt="" className="size-full object-cover" src={avatarUrl} />
             ) : (
               <Icon name="camera" />
             )}

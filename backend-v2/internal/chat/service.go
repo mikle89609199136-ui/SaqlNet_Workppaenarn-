@@ -73,6 +73,7 @@ type Chat struct {
 	LastMessage   *LastMessagePreview `json:"lastMessage,omitempty"`
 
 	// Personal preference of the authenticated member (#560).
+	KeepEmpty               bool `json:"keepEmpty"`
 	HideNotificationPreview bool `json:"hideNotificationPreview"`
 	// Personal message alerts, independent of moderator member mute (#559).
 	IsMuted    bool   `json:"isMuted"`
@@ -301,7 +302,9 @@ func (s *Service) hydrateMessageFields(ctx context.Context, viewerID string, msg
 				LEFT JOIN auth.users au ON au.id = m.sender_id
 				LEFT JOIN users.profiles up ON up.user_id = m.sender_id
 				WHERE m.id = $1 AND m.chat_id = $2 AND m.deleted_at IS NULL
-				  AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $3)
+				  AND (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $3)
+				    AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+				                WHERE hist.user_id = $3 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at))
 			`, *msg.ReplyTo, msg.ChatID, viewerID).Scan(&preview.SenderName, &preview.ID, &preview.Content, &preview.Entities, &preview.Type, &preview.SenderID, &preview.UpdatedAt, &preview.IsEdited)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
@@ -484,7 +487,7 @@ func (s *Service) List(ctx context.Context, userID string, archived bool) ([]Cha
 		       COALESCE(lm.id::text, ''), COALESCE(lm.sender_id::text, ''), lm.content, lm.entities, lm.type, COALESCE(lm_up.first_name, lm_au.first_name, lm_au.username, ''),
 		       peer.privacy, COALESCE(peer.blocks_viewer, FALSE), peer.exceptions,
 		       peer.viewer_privacy, COALESCE(peer.viewer_blocks, FALSE), peer.viewer_exceptions,
-		       COALESCE(cs.hide_notification_preview, FALSE),
+		       COALESCE(cs.keep_empty, FALSE), COALESCE(cs.hide_notification_preview, FALSE),
 		       COALESCE(cs.notifications_muted_at IS NOT NULL AND
 		         (cs.notifications_muted_until IS NULL OR cs.notifications_muted_until > NOW()), FALSE),
 		       CASE WHEN cs.notifications_muted_at IS NOT NULL AND cs.notifications_muted_until > NOW()
@@ -496,6 +499,7 @@ func (s *Service) List(ctx context.Context, userID string, archived bool) ([]Cha
 		LEFT JOIN chats.members cm_all ON cm_all.chat_id = c.id
 		LEFT JOIN messages.messages m ON m.chat_id = c.id AND m.deleted_at IS NULL
 		  AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $1)
+		    AND (cs.cleared_through IS NULL OR m.created_at > cs.cleared_through)
 		LEFT JOIN LATERAL (
 		  SELECT au.id::text AS peer_id,
 			         COALESCE(up.first_name, au.first_name, '') AS first_name,
@@ -528,14 +532,16 @@ func (s *Service) List(ctx context.Context, userID string, archived bool) ([]Cha
 		  SELECT lmm.id, lmm.sender_id, lmm.content, lmm.entities, lmm.type
 		  FROM messages.messages lmm
 		  WHERE lmm.chat_id = c.id AND lmm.deleted_at IS NULL
-		    AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = lmm.id AND hm.user_id = $1)
+		    AND (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = lmm.id AND hm.user_id = $1)
+		      AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+		                  WHERE hist.user_id = $1 AND hist.chat_id = lmm.chat_id AND hist.cleared_through >= lmm.created_at))
 		  ORDER BY lmm.created_at DESC
 		  LIMIT 1
 		) lm ON TRUE
 		LEFT JOIN auth.users lm_au ON lm_au.id = lm.sender_id
 		LEFT JOIN users.profiles lm_up ON lm_up.user_id = lm.sender_id
 			WHERE COALESCE(cs.is_archived, FALSE) = $2
-			GROUP BY c.id, cm.role, cs.is_pinned, cs.is_archived, cs.last_read_at, cs.hide_notification_preview, cs.notifications_muted_at, cs.notifications_muted_until,
+			GROUP BY c.id, cm.role, cs.is_pinned, cs.is_archived, cs.last_read_at, cs.keep_empty, cs.hide_notification_preview, cs.notifications_muted_at, cs.notifications_muted_until,
 			         peer.peer_id, peer.first_name, peer.last_name, peer.avatar_url, peer.display_username,
 			         peer.is_online, peer.last_seen, peer.privacy, peer.blocks_viewer, peer.exceptions,
 			         peer.viewer_privacy, peer.viewer_blocks, peer.viewer_exceptions,
@@ -584,7 +590,7 @@ func (s *Service) Get(ctx context.Context, userID, chatID string) (Chat, error) 
 		       COALESCE(lm.id::text, ''), COALESCE(lm.sender_id::text, ''), lm.content, lm.entities, lm.type, COALESCE(lm_up.first_name, lm_au.first_name, lm_au.username, ''),
 		       peer.privacy, COALESCE(peer.blocks_viewer, FALSE), peer.exceptions,
 		       peer.viewer_privacy, COALESCE(peer.viewer_blocks, FALSE), peer.viewer_exceptions,
-		       COALESCE(cs.hide_notification_preview, FALSE),
+		       COALESCE(cs.keep_empty, FALSE), COALESCE(cs.hide_notification_preview, FALSE),
 		       COALESCE(cs.notifications_muted_at IS NOT NULL AND
 		         (cs.notifications_muted_until IS NULL OR cs.notifications_muted_until > NOW()), FALSE),
 		       CASE WHEN cs.notifications_muted_at IS NOT NULL AND cs.notifications_muted_until > NOW()
@@ -596,6 +602,7 @@ func (s *Service) Get(ctx context.Context, userID, chatID string) (Chat, error) 
 		LEFT JOIN chats.members cm_all ON cm_all.chat_id = c.id
 		LEFT JOIN messages.messages m ON m.chat_id = c.id AND m.deleted_at IS NULL
 		  AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $1)
+		    AND (cs.cleared_through IS NULL OR m.created_at > cs.cleared_through)
 		LEFT JOIN LATERAL (
 		  SELECT au.id::text AS peer_id,
 			         COALESCE(up.first_name, au.first_name, '') AS first_name,
@@ -628,14 +635,16 @@ func (s *Service) Get(ctx context.Context, userID, chatID string) (Chat, error) 
 		  SELECT lmm.id, lmm.sender_id, lmm.content, lmm.entities, lmm.type
 		  FROM messages.messages lmm
 		  WHERE lmm.chat_id = c.id AND lmm.deleted_at IS NULL
-		    AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = lmm.id AND hm.user_id = $1)
+		    AND (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = lmm.id AND hm.user_id = $1)
+		      AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+		                  WHERE hist.user_id = $1 AND hist.chat_id = lmm.chat_id AND hist.cleared_through >= lmm.created_at))
 		  ORDER BY lmm.created_at DESC
 		  LIMIT 1
 		) lm ON TRUE
 		LEFT JOIN auth.users lm_au ON lm_au.id = lm.sender_id
 		LEFT JOIN users.profiles lm_up ON lm_up.user_id = lm.sender_id
 			WHERE c.id = $2
-			GROUP BY c.id, cm.role, cs.is_pinned, cs.is_archived, cs.last_read_at, cs.hide_notification_preview, cs.notifications_muted_at, cs.notifications_muted_until,
+			GROUP BY c.id, cm.role, cs.is_pinned, cs.is_archived, cs.last_read_at, cs.keep_empty, cs.hide_notification_preview, cs.notifications_muted_at, cs.notifications_muted_until,
 			         peer.peer_id, peer.first_name, peer.last_name, peer.avatar_url, peer.display_username,
 			         peer.is_online, peer.last_seen, peer.privacy, peer.blocks_viewer, peer.exceptions,
 			         peer.viewer_privacy, peer.viewer_blocks, peer.viewer_exceptions,
@@ -1356,10 +1365,11 @@ func (s *Service) MarkMessagesRead(ctx context.Context, userID, chatID string, m
 
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT m.id::text, COALESCE(m.sender_id::text, ''), m.deleted_at IS NOT NULL,
-		       EXISTS (
+		       (EXISTS (
 		           SELECT 1 FROM messages.hidden_messages hm
 		           WHERE hm.message_id = m.id AND hm.user_id = $3
-		       ),
+		       ) OR EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+		                     WHERE hist.user_id = $3 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at)),
 		       m.created_at
 		FROM messages.messages m
 		WHERE m.chat_id = $1 AND m.id = ANY($2::uuid[])
@@ -2134,7 +2144,7 @@ func scanChats(rows *sql.Rows) ([]Chat, error) {
 			&chat.PeerID, &chat.PeerIsOnline, &chat.PeerLastSeen,
 			&unreadCount, &lmID, &lmSenderID, &lmContent, &lmEntities, &lmType, &lmSender,
 			&peerPrivacy, &peerBlocksViewer, &peerExceptions,
-			&viewerPrivacy, &viewerBlocksPeer, &viewerExceptions, &chat.HideNotificationPreview, &chat.IsMuted, &chat.MutedUntil,
+			&viewerPrivacy, &viewerBlocksPeer, &viewerExceptions, &chat.KeepEmpty, &chat.HideNotificationPreview, &chat.IsMuted, &chat.MutedUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -2196,7 +2206,9 @@ func (s *Service) ListMessages(ctx context.Context, userID, chatID string, limit
 		LEFT JOIN users.profiles up ON up.user_id = m.sender_id
 		LEFT JOIN messages.pins p ON p.message_id = m.id
 		WHERE m.chat_id = $1 AND m.deleted_at IS NULL
-		  AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $4)
+		  AND (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $4)
+		    AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+		                WHERE hist.user_id = $4 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at))
 		ORDER BY m.created_at DESC
 		LIMIT $2 OFFSET $3
 		) recent_messages
@@ -2714,7 +2726,9 @@ func (s *Service) loadMessageAfterDelete(ctx context.Context, tx *sql.Tx, userID
 		WHERE m.chat_id = $1
 		  AND m.deleted_at IS NULL
 		  AND ($2::timestamptz IS NULL OR (m.created_at, m.id) < ($2, $3::uuid))
-		  AND ($5::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $5))
+		  AND ($5::uuid IS NULL OR (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $5)
+		    AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+		                WHERE hist.user_id = $5 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at)))
 		ORDER BY m.created_at DESC, m.id DESC
 		LIMIT 1
 	`, chatID, before, messageID, userID, nullableUUID(hiddenFor)).Scan(
@@ -2758,7 +2772,9 @@ func (s *Service) hydrateDeleteMessageFields(ctx context.Context, tx *sql.Tx, ms
 			LEFT JOIN auth.users au ON au.id = m.sender_id
 			LEFT JOIN users.profiles up ON up.user_id = m.sender_id
 			WHERE m.id = $1 AND m.chat_id = $2 AND m.deleted_at IS NULL
-			  AND ($3::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $3))
+			  AND ($3::uuid IS NULL OR (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $3)
+			    AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+			                WHERE hist.user_id = $3 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at)))
 		`, *msg.ReplyTo, msg.ChatID, nullableUUID(hiddenFor)).Scan(&preview.SenderName, &preview.ID, &preview.Content, &preview.Entities, &preview.Type, &preview.SenderID, &preview.UpdatedAt, &preview.IsEdited)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
@@ -2866,7 +2882,9 @@ func (s *Service) ForwardOrigin(ctx context.Context, userID, messageID string) (
 		LEFT JOIN auth.users au ON au.id = m.sender_id
 		LEFT JOIN users.profiles up ON up.user_id = m.sender_id
 		WHERE m.id = $1 AND m.deleted_at IS NULL
-		  AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $2)
+		  AND (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $2)
+		    AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+		                WHERE hist.user_id = $2 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at))
 	`, messageID, userID).Scan(&chatID, &senderName, &senderID, &metadataBytes)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ForwardSource{}, ErrNotFound
@@ -2976,7 +2994,9 @@ func (s *Service) ListReactions(ctx context.Context, userID, messageID string) (
 	}
 
 	err := s.db.QueryRowContext(ctx,
-		`SELECT m.chat_id::text FROM messages.messages m WHERE m.id = $1 AND m.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $2)`,
+		`SELECT m.chat_id::text FROM messages.messages m WHERE m.id = $1 AND m.deleted_at IS NULL AND (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $2)
+		  AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+		              WHERE hist.user_id = $2 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at))`,
 		messageID, userID,
 	).Scan(&chatID)
 
@@ -3152,7 +3172,9 @@ func (s *Service) writeReaction(ctx context.Context, userID, messageID string, d
 	// drift away from the subsequent locking.
 	var chatID string
 	err = tx.QueryRowContext(ctx,
-		`SELECT m.chat_id::text FROM messages.messages m WHERE m.id = $1 AND m.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $2)`,
+		`SELECT m.chat_id::text FROM messages.messages m WHERE m.id = $1 AND m.deleted_at IS NULL AND (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $2)
+		  AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+		              WHERE hist.user_id = $2 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at))`,
 		messageID, userID,
 	).Scan(&chatID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -3547,10 +3569,12 @@ func (s *Service) ListReactionAuthors(
 		LEFT JOIN chats.members cm
 		  ON cm.chat_id = m.chat_id AND cm.user_id = $2
 		WHERE m.id = $1 AND m.deleted_at IS NULL
-		  AND NOT EXISTS (
+		  AND (NOT EXISTS (
 		      SELECT 1 FROM messages.hidden_messages hm
 		      WHERE hm.message_id = m.id AND hm.user_id = $2
 		  )
+		    AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+		                WHERE hist.user_id = $2 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at))
 	`, messageID, viewerID, emoji).Scan(&chatID, &isMember, &total)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ReactionAuthorsPage{}, ErrNotFound
@@ -3723,7 +3747,9 @@ func (s *Service) ListPins(
 			ON up.user_id = m.sender_id
 		WHERE p.chat_id = $1
 			AND m.deleted_at IS NULL
-			AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $2)
+			AND (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $2)
+			  AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+			              WHERE hist.user_id = $2 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at))
 		ORDER BY p.pinned_at DESC
 	`, chatID, userID)
 	if err != nil {
@@ -3938,7 +3964,9 @@ func (s *Service) SearchMessages(ctx context.Context, userID, query string, limi
 		LEFT JOIN users.profiles up ON up.user_id = m.sender_id
 		LEFT JOIN messages.pins p ON p.message_id = m.id
 		WHERE m.deleted_at IS NULL
-		  AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $1)
+		  AND (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $1)
+		    AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+		                WHERE hist.user_id = $1 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at))
 		  AND to_tsvector('simple', m.content) @@ plainto_tsquery('simple', $2)
 		ORDER BY m.created_at DESC
 		LIMIT $3
@@ -3986,7 +4014,9 @@ func (s *Service) ListFavorites(ctx context.Context, userID string, limit, offse
 		LEFT JOIN users.profiles up ON up.user_id = m.sender_id
 		LEFT JOIN messages.pins p ON p.message_id = m.id
 		WHERE f.user_id = $1 AND m.deleted_at IS NULL
-		  AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $1)
+		  AND (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $1)
+		    AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+		                WHERE hist.user_id = $1 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at))
 		ORDER BY f.created_at DESC
 		LIMIT $2 OFFSET $3
 	`, userID, limit, offset)

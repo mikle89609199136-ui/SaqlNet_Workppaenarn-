@@ -15,6 +15,7 @@ var allRouteGroups = []routeGroup{
 	routeGroupPassword2FA,
 	routeGroupOtherAuth,
 	routeGroupQRPoll,
+	routeGroupSessionPoll,
 	routeGroupUsernameCheck,
 	routeGroupMessageWrite,
 	routeGroupMessageRead,
@@ -32,6 +33,7 @@ const (
 	routeGroupPassword2FA   routeGroup = "password-2fa"
 	routeGroupOtherAuth     routeGroup = "other-auth"
 	routeGroupQRPoll        routeGroup = "qr-poll"
+	routeGroupSessionPoll   routeGroup = "session-poll"
 	routeGroupUsernameCheck routeGroup = "username-check"
 	routeGroupMessageWrite  routeGroup = "message-write"
 	routeGroupMessageRead   routeGroup = "message-read"
@@ -58,6 +60,8 @@ func classifyRoute(method, path string) routeGroup {
 		return routeGroupPassword2FA
 	case method == http.MethodPost && path == "/api/v2/auth/2fa/verify":
 		return routeGroupPassword2FA
+	case method == http.MethodGet && path == "/api/v2/auth/sessions":
+		return routeGroupSessionPoll
 	case method == http.MethodGet && isQRPollPath(path):
 		return routeGroupQRPoll
 	case strings.HasPrefix(path, "/api/v2/auth/"):
@@ -86,9 +90,9 @@ func classifyRoute(method, path string) routeGroup {
 		return routeGroupMLS
 	case method == http.MethodPost && strings.HasPrefix(path, "/api/v2/chats/") && strings.HasSuffix(path, "/read"):
 		return routeGroupMessageWrite
-	// Пакетное удаление сообщений: запись в БД и рассылка по WebSocket, поэтому
+	// Удаление сообщений и очистка истории: запись в БД и рассылка по WebSocket, поэтому
 	// группа та же, что у остальных операций записи.
-	case method == http.MethodPost && strings.HasPrefix(path, "/api/v2/chats/") && strings.HasSuffix(path, "/messages/delete"):
+	case method == http.MethodPost && strings.HasPrefix(path, "/api/v2/chats/") && (strings.HasSuffix(path, "/messages/delete") || strings.HasSuffix(path, "/history/clear")):
 		return routeGroupMessageWrite
 	case method == http.MethodGet && strings.HasPrefix(path, "/api/v2/chats/") && strings.HasSuffix(path, "/pins"):
 		return routeGroupMessageRead

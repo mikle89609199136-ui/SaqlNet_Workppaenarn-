@@ -21,7 +21,9 @@ const (
 func expectToggleReactionPrelude(mock sqlmock.Sqlmock, currentEmoji *string) {
 	mock.ExpectBegin()
 	mock.ExpectQuery(regexp.QuoteMeta(
-		`SELECT m.chat_id::text FROM messages.messages m WHERE m.id = $1 AND m.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $2)`,
+		`SELECT m.chat_id::text FROM messages.messages m WHERE m.id = $1 AND m.deleted_at IS NULL AND (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $2)
+		  AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+		              WHERE hist.user_id = $2 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at))`,
 	)).WithArgs(toggleTestMessageID, toggleTestUserID).WillReturnRows(
 		sqlmock.NewRows([]string{"chat_id"}).AddRow(toggleTestChatID),
 	)

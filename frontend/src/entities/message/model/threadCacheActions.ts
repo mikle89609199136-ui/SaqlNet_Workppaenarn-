@@ -199,6 +199,9 @@ export function patchThreadMessage(
     if (hasNewerEdit(cached, patch)) return current;
     return patchMessage(current, messageId, patch);
   });
+  // Готовность фотографии меняет только её отображение. Не запрашиваем
+  // список чатов заново после каждого скачивания в ленте.
+  if ('mediaPending' in patch) return;
   // Отредактированным могло оказаться последнее сообщение чата.
   markChatListStale(queryClient);
 }

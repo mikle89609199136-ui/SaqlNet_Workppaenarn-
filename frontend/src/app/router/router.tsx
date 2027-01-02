@@ -161,6 +161,13 @@ export const routes: RouteObject[] = [
                       })),
                   },
                   {
+                    path: REACT_ROUTES.SERVICE,
+                    lazy: () =>
+                      import('@/pages/chats').then((m) => ({
+                        Component: m.ServiceThreadPage,
+                      })),
+                  },
+                  {
                     path: REACT_ROUTES.CHAT_BY_ID,
                     loader: chatLoader,
                     // Ошибка в чате не уносит список чатов рядом.

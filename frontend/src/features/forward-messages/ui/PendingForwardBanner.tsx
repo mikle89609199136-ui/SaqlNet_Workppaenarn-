@@ -1,3 +1,4 @@
+import { ReadyImage } from '@/shared/ui/ReadyImage';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import type { IMediaItem, IMessageDto, TMediaMessageType } from '@/entities/message';
@@ -50,7 +51,7 @@ function Thumb({ message }: { message: IMessageDto }) {
   const frame = 'size-9 shrink-0 rounded-control';
 
   if ((kind === 'image' || kind === 'gif' || kind === 'sticker') && url) {
-    return <img alt="" className={`${frame} bg-black/10 object-cover`} src={url} />;
+    return <ReadyImage alt="" className={`${frame} bg-black/10 object-cover`} src={url} />;
   }
   if (kind === 'video') {
     return (

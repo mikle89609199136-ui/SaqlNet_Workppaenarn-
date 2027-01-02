@@ -382,9 +382,9 @@ func TestSessionsFiltersRevokedAndOldGenerationRowsAndPutsCurrentFirst(t *testin
 	now := time.Now().UTC()
 	mock.ExpectQuery(`FROM auth\.sessions s.*JOIN auth\.users.*s\.token_generation = u\.token_generation.*NOT EXISTS.*ORDER BY COALESCE\(s\.access_token_hash = \$2, FALSE\) DESC`).
 		WithArgs("user-id", sqlmock.AnyArg()).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "device_name", "device_type", "ip_address", "last_active", "created_at", "location", "user_agent", "is_current"}).
-			AddRow("current-session", "Firefox on Linux", "desktop", "203.0.113.7", now, now.Add(-time.Hour), "", "", true).
-			AddRow("other-session", "Safari on iPhone", "mobile", "198.51.100.8", now.Add(-time.Minute), now.Add(-2*time.Hour), "", "", false))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "device_name", "device_type", "ip_address", "last_active", "created_at", "location", "user_agent", "is_current", "recent_logins"}).
+			AddRow("current-session", "Firefox on Linux", "desktop", "203.0.113.7", now, now.Add(-time.Hour), "", "", true, "{1700000000123}").
+			AddRow("other-session", "Safari on iPhone", "mobile", "198.51.100.8", now.Add(-time.Minute), now.Add(-2*time.Hour), "", "", false, nil))
 
 	svc := auth.NewService(db, &mockCrypto{})
 	sessions, err := svc.Sessions(t.Context(), "user-id", "current-token")
@@ -396,6 +396,9 @@ func TestSessionsFiltersRevokedAndOldGenerationRowsAndPutsCurrentFirst(t *testin
 	}
 	if !sessions[0].IsCurrent || sessions[1].IsCurrent {
 		t.Fatalf("unexpected current-session flags: %+v", sessions)
+	}
+	if len(sessions[0].RecentLoginTimesMS) != 1 || sessions[0].RecentLoginTimesMS[0] != 1700000000123 || len(sessions[1].RecentLoginTimesMS) != 0 {
+		t.Fatal("login history must be scoped to the current session")
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)

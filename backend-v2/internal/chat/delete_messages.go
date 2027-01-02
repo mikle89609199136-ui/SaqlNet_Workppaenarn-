@@ -13,6 +13,77 @@ import (
 // сколько отправляется пачкой (#809) и сколько можно выбрать.
 const MaxDeleteBatch = 100
 
+// ClearPrivateHistory скрывает историю только у вызвавшего участника.
+// Граница фиксируется при открытии подтверждения, чтобы повторный запрос
+// не затронул сообщения, пришедшие позже.
+func (s *Service) ClearPrivateHistory(ctx context.Context, userID, chatID, through string, remove bool) error {
+	if validate.Var(chatID, "required,uuid") != nil || (through == "" && !remove) ||
+		(through != "" && validate.Var(through, "uuid") != nil) {
+		return ErrInvalidInput
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var member bool
+	err = tx.QueryRowContext(ctx, `
+		SELECT TRUE FROM chats.members m JOIN chats.chats c ON c.id = m.chat_id
+		WHERE m.user_id = $1 AND m.chat_id = $2 AND c.type = 'private'
+		FOR SHARE OF m, c`, userID, chatID).Scan(&member)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrForbidden
+	}
+	if err != nil {
+		return err
+	}
+	if through != "" {
+		result, err := tx.ExecContext(ctx, `
+			INSERT INTO chats.user_chat_settings AS cs (user_id, chat_id, cleared_through, keep_empty)
+			SELECT $1, chat_id, created_at, $4 FROM messages.messages WHERE id = $3 AND chat_id = $2
+			ON CONFLICT (user_id, chat_id) DO UPDATE
+			SET cleared_through = EXCLUDED.cleared_through, keep_empty = EXCLUDED.keep_empty
+			WHERE cs.cleared_through IS NULL OR cs.cleared_through <= EXCLUDED.cleared_through`, userID, chatID, through, !remove)
+		if err != nil {
+			return err
+		}
+		n, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			var exists bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM messages.messages WHERE id = $1 AND chat_id = $2)`, through, chatID).Scan(&exists); err != nil {
+				return err
+			}
+			if !exists {
+				return ErrNotFound
+			}
+			// Другое устройство уже очистило историю дальше. Удаление из списка
+			// всё равно нужно выполнить, не сдвигая границу назад.
+			if !remove {
+				return nil
+			}
+		}
+	}
+	if remove {
+		_, err = tx.ExecContext(ctx, `
+			UPDATE chats.user_chat_settings SET keep_empty = FALSE, is_pinned = FALSE, pinned_at = NULL,
+				is_archived = FALSE, archived_at = NULL WHERE user_id = $1 AND chat_id = $2`, userID, chatID)
+		if err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if s.ws != nil {
+		payload, _ := json.Marshal(map[string]string{"type": "chat_updated", "chatId": chatID})
+		s.ws.BroadcastToUsers([]string{userID}, payload)
+	}
+	return nil
+}
+
 // DeleteMessages удаляет выбранные сообщения одного чата (#840): у всех или
 // только у себя. Всё или ничего: одно недоступное сообщение — и не
 // удаляется ни одно.

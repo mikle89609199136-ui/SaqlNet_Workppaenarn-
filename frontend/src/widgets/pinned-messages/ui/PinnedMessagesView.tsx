@@ -1,3 +1,4 @@
+import { ReadyImage } from '@/shared/ui/ReadyImage';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { chatKeys, chatQuery } from '@/entities/chat';
 import { patchThreadMessage } from '@/entities/message';
@@ -147,7 +148,12 @@ export const PinnedMessagesView = ({
           >
             ×
           </button>
-          <img alt="" onClick={(event) => event.stopPropagation()} src={openedImage} />
+          <ReadyImage
+            fetchPriority="high"
+            alt=""
+            onClick={(event) => event.stopPropagation()}
+            src={openedImage}
+          />
         </div>
       )}
 

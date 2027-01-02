@@ -33,7 +33,9 @@ func personalPinAccess(ctx context.Context, tx *sql.Tx, userID, chatID, messageI
 	if messageID == "" {
 		return nil
 	}
-	err = tx.QueryRowContext(ctx, `SELECT 1 FROM messages.messages m WHERE m.id=$1 AND m.chat_id=$2 AND m.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id=m.id AND hm.user_id=$3) FOR SHARE`, messageID, chatID, userID).Scan(&dummy)
+	err = tx.QueryRowContext(ctx, `SELECT 1 FROM messages.messages m WHERE m.id=$1 AND m.chat_id=$2 AND m.deleted_at IS NULL AND (NOT EXISTS(SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id=m.id AND hm.user_id=$3)
+	  AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+	              WHERE hist.user_id = $3 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at)) FOR SHARE`, messageID, chatID, userID).Scan(&dummy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -120,7 +122,9 @@ func (s *Service) ListPersonalPins(ctx context.Context, userID, chatID, cursor s
  FROM messages.personal_pins p JOIN messages.messages m ON m.id=p.message_id AND m.chat_id=p.chat_id
  LEFT JOIN auth.users au ON au.id=m.sender_id LEFT JOIN users.profiles up ON up.user_id=m.sender_id
  WHERE p.user_id=$1 AND p.chat_id=$2 AND m.deleted_at IS NULL
- AND NOT EXISTS(SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id=m.id AND hm.user_id=$1)
+ AND (NOT EXISTS(SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id=m.id AND hm.user_id=$1)
+   AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+               WHERE hist.user_id = $1 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at))
  AND ($3::timestamptz IS NULL OR (p.pinned_at,p.message_id)<($3,$4::uuid))
  ORDER BY p.pinned_at DESC,p.message_id DESC LIMIT $5`, userID, chatID, before, beforeID, limit+1)
 	if err != nil {

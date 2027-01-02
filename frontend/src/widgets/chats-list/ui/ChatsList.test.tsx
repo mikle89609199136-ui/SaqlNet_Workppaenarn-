@@ -405,6 +405,57 @@ describe('ChatsList widget', () => {
       expect(current()).toHaveAttribute('aria-current', 'page');
     });
 
+    it('ПКМ по ЛС открывает девять действий, выбор не открывает переписку', () => {
+      const chats = ['Антон', 'Мария'].map((title, i) =>
+        makeChat({
+          id: 'dm-' + i,
+          type: 'private',
+          title,
+          peerId: 'peer-' + i,
+          unreadCount: 0,
+          lastMessage: makeMessage({ content: 'Тест' }),
+        })
+      );
+      renderList(chats);
+      fireEvent.contextMenu(rowLink('Антон')!);
+      expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+        'Открыть в отдельном окне',
+        'Архивировать',
+        'Закрепить',
+        'Выключить уведомления',
+        'Пометить как непрочитанное',
+        'Добавить в папку',
+        'Очистить историю',
+        'Выбрать чаты',
+        'Удалить чат',
+      ]);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Выбрать чаты' }));
+      expect(screen.getByRole('checkbox', { name: /Антон/ })).toBeChecked();
+      fireEvent.click(screen.getByRole('checkbox', { name: /Мария/ }));
+      expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(2);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    });
+
+    it('очистка и удаление ЛС запрашивают подтверждение и отменяются без запроса', () => {
+      renderList([
+        makeChat({
+          id: 'dm-cancel',
+          type: 'private',
+          title: 'Катя',
+          peerId: 'katya',
+          lastMessage: makeMessage({ content: 'Первое' }),
+        }),
+      ]);
+      for (const name of ['Очистить историю', 'Удалить чат']) {
+        fireEvent.contextMenu(rowLink('Катя')!);
+        fireEvent.click(screen.getByRole('menuitem', { name }));
+        expect(screen.getByRole('alertdialog')).toHaveTextContent('только у вас');
+        fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
+        expect(rowLink('Катя')).toBeInTheDocument();
+      }
+    });
+
     it('правая кнопка открывает меню строки, прокрутка его закрывает', () => {
       const panel = renderList(groups(200));
 

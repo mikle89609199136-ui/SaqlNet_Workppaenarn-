@@ -6,6 +6,7 @@ import { ChatListItem, chatRowStyles } from '@/entities/chat';
 import { useProfileStore } from '@/entities/user';
 
 interface Props {
+  renderRow?: (chat: IChatDto) => React.ReactNode;
   chats: IChatDto[];
   people: ISearchUserDto[];
   isLoadingPeople: boolean;
@@ -37,6 +38,7 @@ function SectionTitle({ children }: { children: string }) {
  * Если бы они шли первыми, список подпрыгивал бы при каждом ответе.
  */
 export function ChatsSearchResults({
+  renderRow,
   chats,
   people,
   isLoadingPeople,
@@ -52,9 +54,13 @@ export function ChatsSearchResults({
       {chats.length > 0 && (
         <section className="flex flex-col gap-0.5">
           <SectionTitle>{t('chats', 'Чаты')}</SectionTitle>
-          {chats.map((chat) => (
-            <ChatListItem chat={chat} currentUserId={me} key={chat.id} />
-          ))}
+          {chats.map((chat) =>
+            renderRow ? (
+              renderRow(chat)
+            ) : (
+              <ChatListItem chat={chat} currentUserId={me} key={chat.id} />
+            )
+          )}
         </section>
       )}
 

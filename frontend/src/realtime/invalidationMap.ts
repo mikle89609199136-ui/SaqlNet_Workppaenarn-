@@ -68,7 +68,9 @@ export const INVALIDATION_MAP: Record<string, TInvalidationRule> = {
   [WS_EVENTS.MESSAGE.UNPINNED]: ({ chatId }) => (chatId ? [chatKeys.pins(chatId)] : []),
 
   [WS_EVENTS.CHAT.UPDATED]: ({ chatId }) =>
-    chatId ? [chatKeys.detail(chatId), chatKeys.list()] : [chatKeys.list()],
+    chatId
+      ? [chatKeys.detail(chatId), chatKeys.list(), chatKeys.archived()]
+      : [chatKeys.list(), chatKeys.archived()],
 
   [WS_EVENTS.CHAT.MEMBER_ADDED]: ({ chatId }) =>
     chatId ? [chatKeys.members(chatId), chatKeys.detail(chatId)] : [],

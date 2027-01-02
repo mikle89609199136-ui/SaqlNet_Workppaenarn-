@@ -2,7 +2,21 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { useMessageSearchStore } from '@/features/message-search';
-import { ChatsPage } from './ChatsPage';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useProfileStore } from '@/entities/user';
+import { ChatsPage as Page } from './ChatsPage';
+
+function ChatsPage() {
+  const [client] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  );
+  return (
+    <QueryClientProvider client={client}>
+      <Page />
+    </QueryClientProvider>
+  );
+}
 
 let mockIsMobile = false;
 let mockChatId: string | undefined;
@@ -23,12 +37,19 @@ vi.mock('@/shared/lib', async (importOriginal) => {
   };
 });
 
-vi.mock('@/widgets/chats-list', () => ({
+vi.mock('@/widgets/chats-list', async () => ({
+  clearPrivateUnread: (await import('@/widgets/chats-list/model/usePrivateList'))
+    .clearPrivateUnread,
   ChatsList: () => <div data-testid="chats-list">Список чатов</div>,
 }));
 
 vi.mock('@/features/group-management', () => ({
   CreateGroupModal: () => <div data-testid="create-group-modal">Создание группы</div>,
+}));
+
+// В общем воркере не загружаем GroupInfoModal с подменённым useParams.
+vi.mock('@/widgets/group-info', () => ({
+  GroupInfoPanel: () => null,
 }));
 
 vi.mock('@/features/user-profile', () => ({
@@ -61,6 +82,58 @@ describe('ChatsPage', () => {
     mockIsMobile = false;
     mockChatId = undefined;
     vi.clearAllMocks();
+  });
+
+  it('на телефоне снимает ручную отметку при прямом входе в чат без списка', () => {
+    mockIsMobile = true;
+    mockChatId = 'dm';
+    const key = 'craneapp.private-list.v1.owner';
+    const user = useProfileStore.getState().user;
+    useProfileStore.setState({ user: { id: 'owner' } as NonNullable<typeof user> });
+    localStorage.setItem(
+      key,
+      JSON.stringify({ folders: [], unread: ['dm', 'other'], keepEmpty: [] })
+    );
+    try {
+      render(
+        <MemoryRouter initialEntries={['/chats/dm']}>
+          <ChatsPage />
+        </MemoryRouter>
+      );
+      expect(screen.queryByTestId('chats-list')).toBeNull();
+      expect(JSON.parse(localStorage.getItem(key)!).unread).toEqual(['other']);
+    } finally {
+      localStorage.removeItem(key);
+      act(() => useProfileStore.setState({ user }));
+    }
+  });
+
+  it('показывает служебный профиль в правой панели и закрывает по Escape', () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={['/chats/craneapp?profile=1']}>
+        <ChatsPage />
+      </MemoryRouter>
+    );
+    const slot = container.querySelector('#profile-slot');
+    expect(slot).toHaveAttribute('data-state', 'open');
+    expect(screen.getByRole('complementary', { name: /CraneApp/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('user-profile-panel')).not.toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(slot).toHaveAttribute('data-state', 'closed');
+  });
+
+  it('на телефоне не монтирует читающий уведомления тред до закрытия профиля', () => {
+    mockIsMobile = true;
+    render(
+      <MemoryRouter initialEntries={['/chats/craneapp?profile=1']}>
+        <ChatsPage />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole('dialog', { name: /CraneApp/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('outlet')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть профиль' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByTestId('outlet')).toBeInTheDocument();
   });
 
   describe('поиск по переписке (#841)', () => {
@@ -121,12 +194,15 @@ describe('ChatsPage', () => {
 
   describe('правая панель (#818)', () => {
     function setReducedMotion(reduce: boolean) {
-      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-        matches: reduce && query.includes('reduced-motion'),
-        media: query,
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-      })) as never;
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn().mockImplementation((query: string) => ({
+          matches: reduce && query.includes('reduced-motion'),
+          media: query,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        }))
+      );
     }
 
     function renderPage() {
@@ -141,7 +217,10 @@ describe('ChatsPage', () => {
     }
 
     beforeEach(() => vi.useFakeTimers());
-    afterEach(() => vi.useRealTimers());
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    });
 
     it('выезжает при открытии профиля и уезжает с анимацией', () => {
       setReducedMotion(false);

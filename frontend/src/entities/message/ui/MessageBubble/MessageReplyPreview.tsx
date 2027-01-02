@@ -1,13 +1,15 @@
+import { ReadyImage } from '@/shared/ui/ReadyImage';
 import { Icon } from '@/shared/ui/Icon';
 import { useChatUiStore } from '@/entities/chat';
 import type { IMediaItem, IMessageDto, TMediaMessageType } from '../../model/types';
 import { cn, describeCallMessage } from '@/shared/lib';
-import { memo } from 'react';
+import { memo, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
 interface Props {
   message: IMessageDto;
   repliedMessage?: IMediaItem;
+  onRetryMedia?: (message: IMessageDto) => Promise<void> | void;
   onJumpToMessage?: (messageId: string) => void;
   /** Цитата в своём пузыре — на заливке акцента, белым. */
   mine?: boolean;
@@ -20,9 +22,14 @@ interface Props {
  * даже если исходное сообщение еще не загружено в локальный срез ленты.
  */
 export const MessageReplyPreview = memo(
-  ({ message, repliedMessage, onJumpToMessage, mine = false }: Props) => {
+  ({ message, repliedMessage, onJumpToMessage, onRetryMedia, mine = false }: Props) => {
     const { t } = useTranslation();
     const selectionMode = useChatUiStore((state) => state.selectionMode);
+
+    // Исходное фото может быть за пределами виртуальной ленты.
+    useEffect(() => {
+      if (repliedMessage?.mediaPending) void onRetryMedia?.(repliedMessage);
+    }, [repliedMessage, onRetryMedia]);
 
     const targetReplyId = message.replyTo || message.replyToMessageId;
     const hasReply = Boolean(targetReplyId || repliedMessage);
@@ -35,10 +42,8 @@ export const MessageReplyPreview = memo(
     const preview = repliedMessage ? undefined : message.replyPreview;
     const sourceType = repliedMessage?.type ?? preview?.type;
 
-    const mediaUrl =
-      repliedMessage?.mediaUrl ||
-      (repliedMessage?.metadata as { mediaUrl?: string })?.mediaUrl ||
-      null;
+    // В metadata остаётся адрес зашифрованного файла, в том числе после ошибки загрузки.
+    const mediaUrl = repliedMessage?.mediaUrl;
     const actualType =
       repliedMessage?.mediaType ||
       (repliedMessage?.metadata as { mediaType?: TMediaMessageType })?.mediaType ||
@@ -155,7 +160,7 @@ export const MessageReplyPreview = memo(
 
         {/* Медиа-превью слева */}
         {isImage && mediaUrl && (
-          <img
+          <ReadyImage
             alt=""
             className="size-9 rounded-control object-cover shrink-0 bg-black/10"
             src={mediaUrl}

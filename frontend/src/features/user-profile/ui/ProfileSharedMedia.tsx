@@ -1,3 +1,4 @@
+import { ReadyImage } from '@/shared/ui/ReadyImage';
 import { Button, ContextMenu, Icon, Modal, Spinner } from '@/shared/ui';
 import { VideoPlayer, mediaBlobByUrl, mediaFileName, saveMedia } from '@/entities/media';
 import { sharedMessagesQuery } from '@/entities/message';
@@ -309,7 +310,7 @@ export function ProfileSharedMedia({ chatId, onJumpToMessage }: Props) {
                                 src={mediaUrl}
                               />
                             ) : (
-                              <img
+                              <ReadyImage
                                 alt=""
                                 className="size-full object-cover"
                                 loading="lazy"
@@ -458,7 +459,7 @@ export function ProfileSharedMedia({ chatId, onJumpToMessage }: Props) {
           {openedMedia.isVideo ? (
             <VideoPlayer src={openedMedia.url} />
           ) : (
-            <img
+            <ReadyImage
               alt=""
               className="max-h-[80vh] w-full rounded-window object-contain"
               src={openedMedia.url}

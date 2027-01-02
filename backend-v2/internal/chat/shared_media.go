@@ -104,7 +104,9 @@ func (s *Service) ListShared(ctx context.Context, userID, chatID, kind, before s
 		LEFT JOIN messages.pins p ON p.message_id = m.id
 		WHERE m.chat_id = $1 AND m.deleted_at IS NULL
 		  AND m.type = ANY($2::text[])
-		  AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $3)
+		  AND (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $3)
+		    AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+		                WHERE hist.user_id = $3 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at))
 		  AND ($4::uuid IS NULL OR (m.created_at, m.id) < (
 		        SELECT c.created_at, c.id FROM messages.messages c WHERE c.id = $4::uuid))
 		ORDER BY m.created_at DESC, m.id DESC
@@ -147,13 +149,17 @@ func (s *Service) MessagePosition(ctx context.Context, userID, chatID, messageID
 		WITH target AS (
 			SELECT t.created_at FROM messages.messages t
 			WHERE t.id = $2 AND t.chat_id = $1 AND t.deleted_at IS NULL
-			  AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = t.id AND hm.user_id = $3)
+			  AND (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = t.id AND hm.user_id = $3)
+			    AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+			                WHERE hist.user_id = $3 AND hist.chat_id = t.chat_id AND hist.cleared_through >= t.created_at))
 		)
 		SELECT (
 			SELECT COUNT(*) FROM messages.messages m
 			WHERE m.chat_id = $1 AND m.deleted_at IS NULL
 			  AND m.created_at > target.created_at
-			  AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $3)
+			  AND (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $3)
+			    AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+			                WHERE hist.user_id = $3 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at))
 		)
 		FROM target
 	`, chatID, messageID, userID).Scan(&position)
@@ -178,7 +184,9 @@ func (s *Service) MessageLocation(ctx context.Context, userID, messageID string)
 	err := s.db.QueryRowContext(ctx, `
 		SELECT m.chat_id::text FROM messages.messages m
 		WHERE m.id = $1 AND m.deleted_at IS NULL
-		  AND NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $2)
+		  AND (NOT EXISTS (SELECT 1 FROM messages.hidden_messages hm WHERE hm.message_id = m.id AND hm.user_id = $2)
+		    AND NOT EXISTS (SELECT 1 FROM chats.user_chat_settings hist
+		                WHERE hist.user_id = $2 AND hist.chat_id = m.chat_id AND hist.cleared_through >= m.created_at))
 	`, messageID, userID).Scan(&chatID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrMessageNotFound

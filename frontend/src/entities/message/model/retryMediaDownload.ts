@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { useChatUiStore } from '@/entities/chat';
 import { services } from '@/services';
 import { patchThreadMessage } from './threadCacheActions';
 import type { IMediaItem, IMessageDto } from './types';
@@ -17,5 +18,15 @@ export async function retryMediaDownload(
 ): Promise<void> {
   const patch = await services.messageService.resolveMediaForDisplay(message.chatId, message);
   // Поля показа вложения есть у IMediaItem, а не у самого IMessageDto.
-  patchThreadMessage(queryClient, message.chatId, message.id, patch as Partial<IMediaItem>);
+  const media = { ...patch, mediaPending: false } as Partial<IMediaItem>;
+  patchThreadMessage(queryClient, message.chatId, message.id, media);
+
+  // Выделение хранит снимки. Пока шла загрузка, пользователь мог изменить выбор.
+  const { selectedMessages, setSelectedMessages } = useChatUiStore.getState();
+  const matches = (item: IMessageDto) => item.chatId === message.chatId && item.id === message.id;
+  if (selectedMessages.some(matches)) {
+    setSelectedMessages(
+      selectedMessages.map((item) => (matches(item) ? { ...item, ...media } : item))
+    );
+  }
 }

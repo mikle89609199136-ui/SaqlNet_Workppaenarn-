@@ -13,6 +13,11 @@ describe('началась ли переписка', () => {
     expect(isConversationStarted(makeChat({ type: 'private' }))).toBe(false);
   });
 
+  it('показывает очищенный чат по настройке с сервера даже в новом браузере', () => {
+    expect(isConversationStarted(makeChat({ keepEmpty: true }))).toBe(true);
+    expect(isConversationStarted(makeChat({ keepEmpty: false }))).toBe(false);
+  });
+
   it('личный чат с первым сообщением — уже переписка', () => {
     const chat = makeChat({ type: 'private', lastMessage: { content: 'привет' } as never });
 
