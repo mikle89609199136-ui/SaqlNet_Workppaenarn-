@@ -142,6 +142,7 @@ export function CallOverlay({
   if (activeCall) {
     return (
       <ActiveCallSession
+        key={activeCall.roomId}
         activeCall={activeCall}
         isMinimized={isMinimized}
         localMedia={localMedia}

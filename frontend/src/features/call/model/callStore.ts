@@ -1,6 +1,7 @@
 import { appIsForeground } from '@/shared/lib/notifications/delivery';
 import { create } from 'zustand';
 import { services } from '@/services/serviceContainer';
+import { rememberRoomIce } from './callIce';
 import * as callRingtone from './callRingtone';
 import { getCallSoundsEnabled } from './useCallSounds';
 import { WebSocketClient } from '@/services/WebSocketClient';
@@ -134,6 +135,7 @@ async function getActiveCallRoomWithCaller(
     const response = await services.callService.getRoom(roomId);
     if (!response?.room) return null;
     const isParticipant = Boolean(response.room.participants?.some((p) => p.userId === callerId));
+    if (isParticipant) rememberRoomIce(response);
     return isParticipant ? response.room : null;
   } catch {
     return null;
@@ -673,6 +675,7 @@ export const useCallStore = create<CallStoreState>((set, get) => {
           callKind: kind,
         });
 
+        rememberRoomIce(response);
         const roomId = response.room?.id;
         if (!roomId) throw new Error('Room creation failed');
 

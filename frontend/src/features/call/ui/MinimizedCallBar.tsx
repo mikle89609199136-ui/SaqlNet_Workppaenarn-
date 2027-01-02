@@ -11,6 +11,7 @@ export interface IMinimizedCallBarProps {
   callStartedAt: number | null;
   isAudioEnabled: boolean;
   isVideoEnabled: boolean;
+  onStopSharing?: () => void;
   onMaximize: () => void;
   onToggleAudio: () => void;
   onEndCall: () => void;
@@ -25,6 +26,7 @@ export function MinimizedCallBar({
   callStartedAt,
   isAudioEnabled,
   isVideoEnabled,
+  onStopSharing,
   onMaximize,
   onToggleAudio,
   onEndCall,
@@ -75,6 +77,16 @@ export function MinimizedCallBar({
         </span>
       </button>
 
+      {onStopSharing && (
+        <button
+          type="button"
+          className={cn(ROUND, 'bg-call-reject text-on-scrim')}
+          aria-label={t('call.screen.stop', 'Остановить показ экрана')}
+          onClick={onStopSharing}
+        >
+          <Icon name="monitor" className="size-4" />
+        </button>
+      )}
       <button
         aria-label={
           isAudioEnabled

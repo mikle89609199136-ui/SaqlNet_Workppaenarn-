@@ -124,6 +124,13 @@ services:
         SERVICE: chat
     environment:
       - CHAT_ADDR=:8083
+      - TURN_KEY_ID=${TURN_KEY_ID:-}
+      - TURN_KEY_API_TOKEN=${TURN_KEY_API_TOKEN:-}
+      - TURN_URL=${TURN_URL:-}
+      - TURN_USERNAME=${TURN_USERNAME:-}
+      - TURN_CREDENTIAL=${TURN_CREDENTIAL:-}
+      - METERED_DOMAIN=${METERED_DOMAIN:-}
+      - METERED_API_KEY=${METERED_API_KEY:-}
       - DATABASE_URL=postgresql://postgres:postgres@db:5432/craneapp?sslmode=prefer
       - REDIS_URL=redis://redis:6379
       - CRYPTO_URL=http://crypto:5005

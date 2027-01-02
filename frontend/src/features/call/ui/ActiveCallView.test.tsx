@@ -371,6 +371,7 @@ describe('ActiveCallView', () => {
     const remoteVideo = screen.getByLabelText('Видео собеседника') as HTMLVideoElement;
     expect(remoteVideo).toBeInTheDocument();
     expect(remoteVideo.srcObject).toBe(stream);
+    expect(remoteVideo).toHaveClass('object-contain');
   });
 
   it('рендерит кнопку сверки ключа, если переданы 4 проверочных эмодзи', () => {

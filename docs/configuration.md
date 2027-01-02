@@ -22,7 +22,16 @@ Key variables:
 - `PORT`, `BCRYPT_ROUNDS`, `RATE_LIMIT_*` — server tuning.
 - `MEDIA_UPLOAD_PATH`, `MAX_FILE_SIZE`, `ALLOWED_FILE_TYPES` — media uploads.
 - `ADMIN_PASSWORD` — seeding.
-- `METERED_API_KEY` / `METERED_DOMAIN` — WebRTC TURN.
+- `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` — Cloudflare Realtime TURN key ID
+  and key secret. Set both as server secrets on chat (Amvera application
+  secrets). Never put them in the frontend. Temporary credentials last two
+  hours and are reused per user for five minutes. For long calls, test renewal
+  before relying on uninterrupted relay beyond the credential lifetime.
+- `METERED_API_KEY` and `METERED_DOMAIN` — alternative TURN provider. Responses
+  are reused per user for one minute. Provider failures are cached for 15 seconds.
+- `TURN_URL`, `TURN_USERNAME` and `TURN_CREDENTIAL` — optional static fallback.
+  These credentials are visible to clients. Leave them unset to avoid exposing
+  a permanent password. Without a relay, only direct connections are available.
 - `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MEDIA_BUCKET` —
   MinIO (S3-compatible media storage).
 - `RUN_LEGACY_MIGRATION=false` — disables the automatic legacy→v2 data

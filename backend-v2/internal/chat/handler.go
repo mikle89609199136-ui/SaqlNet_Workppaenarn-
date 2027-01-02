@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"context"
 	"craneapp/backend-v2/internal/platform/authctx"
 	"craneapp/backend-v2/internal/platform/config"
 	"craneapp/backend-v2/internal/platform/httpx"
@@ -19,7 +20,8 @@ import (
 )
 
 type Handler struct {
-	service *Service
+	cloudflare, metered relayCache
+	service             *Service
 }
 
 var validate *validator.Validate
@@ -647,7 +649,7 @@ func (h *Handler) CallRoom(w http.ResponseWriter, r *http.Request) {
 			"callKind": input.CallKind,
 			"hostId":   current.ID,
 		},
-		"iceServers":      getIceServers(),
+		"iceServers":      h.getIceServers(r.Context()),
 		"maxParticipants": maxCallParticipants,
 	})
 }
@@ -658,13 +660,19 @@ type IceServer struct {
 	Credential string      `json:"credential,omitempty"`
 }
 
-func getIceServers() []IceServer {
+func (h *Handler) getIceServers(ctx context.Context) []IceServer {
 	servers := []IceServer{
 		{URLs: "stun:stun.l.google.com:19302"},
 		{URLs: "stun:stun1.l.google.com:19302"},
 		{URLs: "stun:stun2.l.google.com:19302"},
 	}
-	if metered := fetchMeteredIceServers(); len(metered) > 0 {
+	user, _ := authctx.UserFromContext(ctx)
+	if relays := h.cloudflare.get(ctx, user.ID, 5*time.Minute, func() []IceServer {
+		return cloudflareRelays(ctx, http.DefaultClient)
+	}); len(relays) > 0 {
+		return append(servers, relays...)
+	}
+	if metered := h.metered.get(ctx, user.ID, time.Minute, fetchMeteredIceServers); len(metered) > 0 {
 		return metered
 	}
 	if turnURL := config.Value("TURN_URL", ""); turnURL != "" {
@@ -686,7 +694,7 @@ func fetchMeteredIceServers() []IceServer {
 	client := http.Client{Timeout: 4 * time.Second}
 	resp, err := client.Get("https://" + domain + "/api/v2/turn/credentials?apiKey=" + url.QueryEscape(apiKey))
 	if err != nil {
-		slog.Warn("fetch metered turn credentials failed", "err", err)
+		slog.Warn("fetch metered turn credentials failed")
 		return nil
 	}
 	defer resp.Body.Close()
@@ -707,10 +715,10 @@ func (h *Handler) IceServers(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, r)
 		return
 	}
-	servers := getIceServers()
+	servers := h.getIceServers(r.Context())
 	hasTurn := false
 	for _, s := range servers {
-		if str, ok := s.URLs.(string); ok && strings.HasPrefix(str, "turn:") {
+		if hasRelayURL(s.URLs) {
 			hasTurn = true
 			break
 		}
@@ -745,7 +753,7 @@ func (h *Handler) GetRoom(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"success":         true,
 		"room":            room,
-		"iceServers":      getIceServers(),
+		"iceServers":      h.getIceServers(r.Context()),
 		"maxParticipants": maxCallParticipants,
 	})
 }

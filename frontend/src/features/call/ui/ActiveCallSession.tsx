@@ -6,6 +6,7 @@ import type { ICallAudioEnvironment } from '../model/callAudioPipeline';
 import { useCallAudioPipeline } from '../model/useCallAudioPipeline';
 import { useCallStore } from '../model/callStore';
 import { useLocalMedia } from '../model/useLocalMedia';
+import { useScreenShare } from '../model/useScreenShare';
 import { usePeerConnection } from '../model/usePeerConnection';
 import type { IActiveCall } from '../model/types';
 import { ActiveCallView } from './ActiveCallView';
@@ -80,6 +81,7 @@ export function ActiveCallSession({
   const peerConnection = customPeerConnection ?? defaultPeerConnection;
 
   const { replaceTrack, restartIce } = peerConnection;
+  const screen = useScreenShare(sendStream, localMedia.stream, replaceTrack);
 
   useEffect(() => {
     replaceTrackRef.current = replaceTrack;
@@ -96,9 +98,9 @@ export function ActiveCallSession({
   // при его смене обработка перецепляет источник, а отправляемый трек тот же.
   useEffect(() => {
     return localMediaManager.onTrackReplaced((kind, _oldTrack, newTrack) => {
-      if (kind === 'video') replaceTrack(kind, newTrack);
+      if (kind === 'video' && !screen.sharing) replaceTrack(kind, newTrack);
     });
-  }, [localMediaManager, replaceTrack]);
+  }, [localMediaManager, replaceTrack, screen.sharing]);
 
   // Переход callee в active при установке WebRTC-соединения (#774 / #813)
   useEffect(() => {
@@ -189,6 +191,7 @@ export function ActiveCallSession({
           callStartedAt={fsm.callStartedAt}
           isAudioEnabled={!localMedia.isAudioMuted}
           isVideoEnabled={!localMedia.isVideoMuted}
+          onStopSharing={screen.sharing ? screen.stop : undefined}
           onMaximize={handleMaximize}
           onToggleAudio={handleToggleAudio}
           onEndCall={handleEndCall}
@@ -209,6 +212,7 @@ export function ActiveCallSession({
           onToggleAudio={handleToggleAudio}
           onToggleVideo={handleToggleVideo}
           onSwitchCamera={handleSwitchCamera}
+          screenShare={screen}
           onMinimize={handleMinimize}
           onEndCall={handleEndCall}
         />

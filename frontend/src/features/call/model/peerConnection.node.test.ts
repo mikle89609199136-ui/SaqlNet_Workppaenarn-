@@ -473,6 +473,33 @@ describe('PeerConnectionManager', () => {
   });
 
   describe('Смена треков через replaceTrack', () => {
+    it('повторно использует видео после остановки показа в аудиозвонке', async () => {
+      const manager = new PeerConnectionManager({
+        socket: mockSocket,
+        roomId: 'room-1',
+        peerId: 'peer',
+        isPolite: false,
+      });
+      const pc = (await manager.initialize()) as unknown as MockRTCPeerConnection;
+      const track = { kind: 'video' } as MediaStreamTrack;
+      await manager.replaceTrack('video', track);
+      const sender = pc.senders[0];
+      const video = { sender, receiver: { track }, direction: 'sendrecv' };
+      const removeTrack = vi.fn(() => {
+        sender.track = null;
+        video.direction = 'recvonly';
+      });
+      Object.assign(pc, { removeTrack, getTransceivers: () => [video] });
+      for (let i = 0; i < 4; i++) {
+        await manager.replaceTrack('video', null);
+        expect(removeTrack).toHaveBeenCalledWith(sender);
+        await manager.replaceTrack('video', track);
+        expect(video.direction).toBe('sendrecv');
+        expect(sender.track).toBe(track);
+      }
+      expect(pc.addTrack).toHaveBeenCalledTimes(1);
+    });
+
     it('меняет трек в существующем сендере на лету без пересоздания соединения', async () => {
       const manager = new PeerConnectionManager({
         socket: mockSocket,
